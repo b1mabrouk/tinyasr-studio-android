@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -308,6 +309,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     startTranslation()
                 }
             } catch (e: Throwable) {
+                Log.e("TinyAsrVM", "Transcription failed", e)
                 _state.update {
                     it.copy(
                         busy = false,
@@ -369,6 +371,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             } catch (e: Throwable) {
+                Log.e("TinyAsrVM", "Translation failed", e)
                 _state.update {
                     it.copy(
                         busy = false,

@@ -139,7 +139,7 @@ fun TinyAsrScreen(vm: MainViewModel) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text("TinyASR Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextMain)
                                 Spacer(Modifier.width(6.dp))
-                                Text("v0.1.0", fontSize = 11.sp, color = AccentCyan)
+                                Text("v0.2.0", fontSize = 11.sp, color = AccentCyan)
                             }
                             Text(s.subtitle, fontSize = 11.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -252,26 +252,27 @@ fun TinyAsrScreen(vm: MainViewModel) {
                                 }
                             }
 
-                            // Language, Quality, Threads
+                            // Language (full width for readability on phones)
+                            val langItems = st.languages.map {
+                                val lbl = if (s.isRtl) it.labelAr else it.labelEn
+                                val badge = if (it.cached) "✓" else "↓${it.approxMb}M"
+                                it.code to "$lbl ($badge)"
+                            }
+                            DropdownField(
+                                label = s.langLabel,
+                                selectedKey = st.prefs.asrLang,
+                                options = langItems.ifEmpty { listOf("auto" to "Auto-detect", "tr" to "Turkish (TR)", "ar" to "Arabic (AR)", "en" to "English (EN)") },
+                                onSelect = { k -> vm.updatePrefs { it.copy(asrLang = k) } },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            // Quality & Threads
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val langItems = st.languages.map {
-                                    val lbl = if (s.isRtl) it.labelAr else it.labelEn
-                                    val badge = if (it.cached) "✓" else "↓${it.approxMb}M"
-                                    it.code to "$lbl ($badge)"
-                                }
-                                DropdownField(
-                                    label = s.langLabel,
-                                    selectedKey = st.prefs.asrLang,
-                                    options = langItems.ifEmpty { listOf("auto" to "Auto-detect", "tr" to "Turkish (TR)", "ar" to "Arabic (AR)", "en" to "English (EN)") },
-                                    onSelect = { k -> vm.updatePrefs { it.copy(asrLang = k) } },
-                                    modifier = Modifier.weight(1.4f)
-                                )
                                 DropdownField(
                                     label = s.beamLabel,
                                     selectedKey = st.prefs.beam.toString(),
                                     options = listOf("4" to s.beam4, "1" to s.beam1),
                                     onSelect = { k -> vm.updatePrefs { it.copy(beam = k.toIntOrNull() ?: 4) } },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1.4f)
                                 )
                                 val maxT = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
                                 DropdownField(
@@ -279,7 +280,7 @@ fun TinyAsrScreen(vm: MainViewModel) {
                                     selectedKey = st.prefs.threads.toString(),
                                     options = (1..maxT).map { it.toString() to "$it" },
                                     onSelect = { k -> vm.updatePrefs { it.copy(threads = k.toIntOrNull() ?: 4) } },
-                                    modifier = Modifier.weight(0.65f)
+                                    modifier = Modifier.weight(0.8f)
                                 )
                             }
 
@@ -326,7 +327,7 @@ fun TinyAsrScreen(vm: MainViewModel) {
                                     fontSize = 11.5.sp,
                                     color = if (st.isError) ErrRed else TextMuted,
                                     modifier = Modifier.weight(1f),
-                                    maxLines = 2
+                                    maxLines = 4
                                 )
                                 Text("${st.progressPct.toInt()}%", fontSize = 11.5.sp, color = AccentCyan)
                             }

@@ -1,12 +1,15 @@
 package com.tinyasr.studio
 
 import android.content.Context
+import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.util.UUID
 
 object UrlDownloader {
+    private const val TAG = "UrlDownloader"
+
     @Volatile
     private var activeProcessId: String? = null
 
@@ -19,18 +22,25 @@ object UrlDownloader {
         }
     }
 
-    fun download(
+    private fun cleanYtDlpError(raw: String?): String {
+        if (raw.isNullOrBlank()) return "URL download failed."
+        val lines = raw.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        val lastErr = lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
+        if (lastErr != null) return lastErr
+        val nonWarn = lines.lastOrNull { !it.startsWith("WARNING:", ignoreCase = true) }
+        return nonWarn ?: lines.last()
+    }
+
+    private fun runOnce(
         context: Context,
         url: String,
         keepVideo: Boolean,
+        useAndroidClient: Boolean,
         onProgress: (Float, String) -> Unit
     ): Pair<File, String> {
-        onProgress(2f, "Preparing yt-dlp engine...")
-        if (!TinyAsrApp.awaitYoutubeDlReady()) {
-            val detail = TinyAsrApp.ytInitError ?: "Unknown initialization error"
-            error("yt-dlp failed to initialize: $detail")
-        }
-
         val mediaDir = File(context.cacheDir, "media").apply {
             mkdirs()
             listFiles()?.filter { it.name.startsWith("downloaded.") }?.forEach { it.delete() }
@@ -38,6 +48,10 @@ object UrlDownloader {
 
         val request = YoutubeDLRequest(url.trim()).apply {
             addOption("--no-playlist")
+            addOption("--no-warnings")
+            if (useAndroidClient) {
+                addOption("--extractor-args", "youtube:player_client=android_vr,android,web")
+            }
             if (keepVideo) {
                 addOption("-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[ext=mp4]/b")
                 addOption("--merge-output-format", "mp4")
@@ -73,6 +87,39 @@ object UrlDownloader {
             downloaded to title
         } finally {
             activeProcessId = null
+        }
+    }
+
+    fun download(
+        context: Context,
+        url: String,
+        keepVideo: Boolean,
+        onProgress: (Float, String) -> Unit
+    ): Pair<File, String> {
+        onProgress(2f, "Preparing yt-dlp engine...")
+        if (!TinyAsrApp.awaitYoutubeDlReady()) {
+            val detail = TinyAsrApp.ytInitError ?: "Unknown initialization error"
+            error("yt-dlp failed to initialize: $detail")
+        }
+
+        TinyAsrApp.ensureYoutubeDlUpdated(context, force = false) { msg ->
+            onProgress(4f, msg)
+        }
+
+        return try {
+            runOnce(context, url, keepVideo, useAndroidClient = false, onProgress = onProgress)
+        } catch (first: Throwable) {
+            Log.e(TAG, "First yt-dlp attempt failed; forcing update & retry", first)
+            TinyAsrApp.ensureYoutubeDlUpdated(context, force = true) { msg ->
+                onProgress(6f, msg)
+            }
+            try {
+                runOnce(context, url, keepVideo, useAndroidClient = true, onProgress = onProgress)
+            } catch (second: Throwable) {
+                Log.e(TAG, "Retry yt-dlp attempt failed", second)
+                val cleanMsg = cleanYtDlpError(second.message ?: first.message)
+                throw IllegalStateException(cleanMsg, second)
+            }
         }
     }
 }
