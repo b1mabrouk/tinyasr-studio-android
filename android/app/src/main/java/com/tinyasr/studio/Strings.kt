@@ -67,7 +67,10 @@ data class UiStrings(
     val downloadingUpdate: String,
     val installUpdate: String,
     val allowInstallHint: String,
-    val checkUpdatesDesc: String
+    val checkUpdatesDesc: String,
+    val settingsTitle: String,
+    val advancedSettings: String,
+    val done: String
 )
 
 fun stringsFor(lang: String): UiStrings = if (lang == "en") {
@@ -138,7 +141,10 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         downloadingUpdate = "Downloading update...",
         installUpdate = "Install Update",
         allowInstallHint = "Allow TinyASR Studio to install updates, then return here.",
-        checkUpdatesDesc = "Check for updates"
+        checkUpdatesDesc = "Check for updates",
+        settingsTitle = "Settings",
+        advancedSettings = "Transcription Settings",
+        done = "Done"
     )
 } else {
     UiStrings(
@@ -208,6 +214,9 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         downloadingUpdate = "جارٍ تحميل التحديث...",
         installUpdate = "تثبيت التحديث",
         allowInstallHint = "اسمح لتطبيق TinyASR Studio بتثبيت التحديثات ثم عُد للتطبيق.",
-        checkUpdatesDesc = "التحقق من التحديثات"
+        checkUpdatesDesc = "التحقق من التحديثات",
+        settingsTitle = "الإعدادات",
+        advancedSettings = "إعدادات التفريغ المتقدمة",
+        done = "تم"
     )
 }

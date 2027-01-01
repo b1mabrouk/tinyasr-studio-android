@@ -84,16 +84,16 @@ fun rememberExoPlayer(mediaUri: Uri?): ExoPlayer {
 @Composable
 private fun CompactPill(
     label: String,
-    bgColor: Color = Color(0xFF1B2740),
-    textColor: Color = Color.White,
+    bgColor: Color = Color(0xFF1B2540).copy(alpha = 0.85f),
+    textColor: Color = Color(0xFFF3F6FF),
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(bgColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(
             text = label,
@@ -522,7 +522,7 @@ fun VideoPlayerStage(
                 colors = SliderDefaults.colors(
                     thumbColor = Color(0xFF38BDF8),
                     activeTrackColor = Color(0xFF38BDF8),
-                    inactiveTrackColor = Color(0xFF2A3952)
+                    inactiveTrackColor = Color.White.copy(alpha = 0.14f)
                 ),
                 modifier = Modifier.fillMaxWidth().height(20.dp)
             )
@@ -536,39 +536,43 @@ fun VideoPlayerStage(
                     onClick = { if (player.isPlaying) player.pause() else player.play() },
                     modifier = Modifier
                         .size(36.dp)
-                        .background(Color(0xFF1B2740), RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))),
+                            RoundedCornerShape(10.dp)
+                        )
                 ) {
                     Icon(
                         if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = "Play/Pause",
-                        tint = Color.White
+                        tint = Color(0xFF070913)
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(9.dp))
                 Text(
                     "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 11.5.sp
+                    color = Color(0xFFE2E8F0),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.weight(1f))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF38BDF8).copy(alpha = 0.2f))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF38BDF8).copy(alpha = 0.18f))
                         .clickable { onFullscreenToggle(true) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
                     Icon(
                         Icons.Default.Fullscreen,
                         contentDescription = strings.fullscreen,
-                        tint = Color(0xFF38BDF8),
+                        tint = Color(0xFF7DD3FC),
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         strings.fullscreen,
-                        color = Color(0xFF38BDF8),
+                        color = Color(0xFF7DD3FC),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
@@ -582,7 +586,7 @@ fun VideoPlayerStage(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val pillBg = Color(0xFF1B2740)
+                val pillBg = Color.White.copy(alpha = 0.08f)
                 speedPill(pillBg)
                 subModePill(pillBg)
                 CompactPill(label = if (useTextureView) "TV" else "SV", bgColor = pillBg) {
