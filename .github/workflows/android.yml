@@ -27,7 +27,7 @@ jobs:
       - name: Set up Rust toolchain + Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Cache Cargo registry & targets
         uses: actions/cache@v4
@@ -36,8 +36,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-v2-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
           restore-keys: |
+            ${{ runner.os }}-cargo-v2-
             ${{ runner.os }}-cargo-
 
       - name: Run Rust host unit tests
@@ -49,7 +50,7 @@ jobs:
         with:
           tool: cargo-ndk
 
-      - name: Build Rust JNI libraries (arm64-v8a & x86_64)
+      - name: Build Rust JNI libraries (arm64-v8a, armeabi-v7a & x86_64)
         working-directory: rust
         run: |
           export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:-}}}"
@@ -58,9 +59,23 @@ jobs:
             export ANDROID_NDK_HOME
           fi
           echo "Using ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
-          cargo ndk -t arm64-v8a -t x86_64 --platform 26 -o ../android/app/src/main/jniLibs build --release
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 24 -o ../android/app/src/main/jniLibs build --release
           ls -lh ../android/app/src/main/jniLibs/arm64-v8a/
+          ls -lh ../android/app/src/main/jniLibs/armeabi-v7a/
           ls -lh ../android/app/src/main/jniLibs/x86_64/
+
+      - name: Generate release keystore for V1+V2 signing
+        run: |
+          KS_PATH="$RUNNER_TEMP/tinyasr-release.jks"
+          KS_PASS="${{ secrets.ANDROID_KEYSTORE_PASS || 'TinyASRReleaseKey2027' }}"
+          keytool -genkeypair -v -keystore "$KS_PATH" \
+            -storetype JKS -alias tinyasr -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$KS_PASS" -keypass "$KS_PASS" \
+            -dname "CN=TinyASR Studio, OU=OpenSource, O=TinyASR, L=Global, S=NA, C=US"
+          echo "TINYASR_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+          echo "TINYASR_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+          echo "TINYASR_KEY_ALIAS=tinyasr" >> "$GITHUB_ENV"
+          echo "TINYASR_KEY_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
@@ -72,6 +87,7 @@ jobs:
           gradle -p android assembleRelease --no-daemon
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk dist/TinyASR-Studio-Android-arm64-v8a.apk
+          cp android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk dist/TinyASR-Studio-Android-armeabi-v7a.apk
           cp android/app/build/outputs/apk/release/app-x86_64-release.apk dist/TinyASR-Studio-Android-x86_64.apk
           ls -lh dist/
 
