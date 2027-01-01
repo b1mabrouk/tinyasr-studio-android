@@ -414,7 +414,13 @@ fun TinyAsrScreen(vm: MainViewModel) {
                                     OutlinedTextField(
                                         value = st.urlText,
                                         onValueChange = vm::setUrlText,
-                                        placeholder = { Text(s.urlHint, color = TextMuted) },
+                                        placeholder = {
+                                            Text(
+                                                s.urlHint,
+                                                color = TextMuted,
+                                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
+                                            )
+                                        },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -588,6 +594,12 @@ fun TinyAsrScreen(vm: MainViewModel) {
                                         }
                                     }
                                     Spacer(Modifier.weight(1f))
+                                    Text(
+                                        if (s.isRtl) "ترجمة تلقائية" else "Auto",
+                                        fontSize = 11.5.sp,
+                                        color = TextMuted,
+                                        maxLines = 1
+                                    )
                                     Switch(
                                         checked = st.prefs.autoTranslate,
                                         onCheckedChange = { c -> vm.updatePrefs { it.copy(autoTranslate = c) } },

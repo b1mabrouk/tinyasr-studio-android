@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -24,11 +25,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -92,6 +95,7 @@ private fun CompactPill(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(bgColor)
+            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
@@ -390,78 +394,83 @@ fun VideoPlayerStage(
                 )
 
                 if (showFsControls) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(12.dp)
-                    ) {
-                        val pillBg = Color.Black.copy(alpha = 0.6f)
-                        speedPill(pillBg)
-                        subModePill(pillBg)
-                        CompactPill(label = if (useTextureView) "TV" else "SV", bgColor = pillBg) {
-                            useTextureView = !useTextureView
-                        }
-                        CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
-                        CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
-                                )
-                            )
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Slider(
-                            value = if (durMs > 0) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f,
-                            onValueChange = { frac ->
-                                if (durMs > 0) player.seekTo((frac * durMs).toLong())
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFF38BDF8),
-                                activeTrackColor = Color(0xFF38BDF8),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                            ),
-                            modifier = Modifier.height(22.dp)
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            IconButton(
-                                onClick = { if (player.isPlaying) player.pause() else player.play() },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(
-                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = "Play/Pause",
-                                    tint = Color.White
-                                )
-                            }
-                            Text(
-                                "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
-                                color = Color.White,
-                                fontSize = 12.sp
-                            )
-                            Spacer(Modifier.weight(1f))
-                            IconButton(
-                                onClick = { onFullscreenToggle(false) },
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(Modifier.fillMaxSize()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    .align(Alignment.TopEnd)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                Icon(
-                                    Icons.Default.FullscreenExit,
-                                    contentDescription = strings.fullscreen,
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(24.dp)
+                                val pillBg = Color(0xFF131B32).copy(alpha = 0.84f)
+                                speedPill(pillBg)
+                                subModePill(pillBg)
+                                CompactPill(label = if (useTextureView) "TV" else "SV", bgColor = pillBg) {
+                                    useTextureView = !useTextureView
+                                }
+                                CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
+                                CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                        )
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Slider(
+                                    value = if (durMs > 0) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                                    onValueChange = { frac ->
+                                        if (durMs > 0) player.seekTo((frac * durMs).toLong())
+                                    },
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color(0xFF38BDF8),
+                                        activeTrackColor = Color(0xFF38BDF8),
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(24.dp)
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    IconButton(
+                                        onClick = { if (player.isPlaying) player.pause() else player.play() },
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Icon(
+                                            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = "Play/Pause",
+                                            tint = Color.White
+                                        )
+                                    }
+                                    Text(
+                                        "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(
+                                        onClick = { onFullscreenToggle(false) },
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .background(Color(0xFF131B32).copy(alpha = 0.84f), RoundedCornerShape(8.dp))
+                                            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(8.dp))
+                                    ) {
+                                        Icon(
+                                            Icons.Default.FullscreenExit,
+                                            contentDescription = strings.fullscreen,
+                                            tint = Color(0xFF38BDF8),
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -514,87 +523,94 @@ fun VideoPlayerStage(
                 )
             }
 
-            Slider(
-                value = if (durMs > 0) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f,
-                onValueChange = { frac ->
-                    if (durMs > 0) player.seekTo((frac * durMs).toLong())
-                },
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFF38BDF8),
-                    activeTrackColor = Color(0xFF38BDF8),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-                ),
-                modifier = Modifier.fillMaxWidth().height(20.dp)
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Slider(
+                        value = if (durMs > 0) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { frac ->
+                            if (durMs > 0) player.seekTo((frac * durMs).toLong())
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(0xFF38BDF8),
+                            activeTrackColor = Color(0xFF38BDF8),
+                            inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(22.dp)
+                    )
 
-            // Row 1: Play/Pause + Time + Prominent Fullscreen Button (ALWAYS visible in portrait!)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                IconButton(
-                    onClick = { if (player.isPlaying) player.pause() else player.play() },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(
-                            Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))),
-                            RoundedCornerShape(10.dp)
+                    // Row 1: Play/Pause + Time + Prominent Fullscreen Button (ALWAYS visible in portrait!)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        IconButton(
+                            onClick = { if (player.isPlaying) player.pause() else player.play() },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(
+                                    Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))),
+                                    RoundedCornerShape(10.dp)
+                                )
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = "Play/Pause",
+                                tint = Color(0xFF070913)
+                            )
+                        }
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
+                            color = Color(0xFFE2E8F0),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium
                         )
-                ) {
-                    Icon(
-                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = Color(0xFF070913)
-                    )
-                }
-                Spacer(Modifier.width(9.dp))
-                Text(
-                    "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
-                    color = Color(0xFFE2E8F0),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.weight(1f))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF38BDF8).copy(alpha = 0.18f))
-                        .clickable { onFullscreenToggle(true) }
-                        .padding(horizontal = 11.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Fullscreen,
-                        contentDescription = strings.fullscreen,
-                        tint = Color(0xFF7DD3FC),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        strings.fullscreen,
-                        color = Color(0xFF7DD3FC),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            }
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF38BDF8).copy(alpha = 0.18f))
+                                .clickable { onFullscreenToggle(true) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Fullscreen,
+                                contentDescription = strings.fullscreen,
+                                tint = Color(0xFF7DD3FC),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                strings.fullscreen,
+                                color = Color(0xFF7DD3FC),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
 
-            // Row 2: Compact pills for Speed, Subtitle Mode, Surface/Texture toggle, and Font Size
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val pillBg = Color.White.copy(alpha = 0.08f)
-                speedPill(pillBg)
-                subModePill(pillBg)
-                CompactPill(label = if (useTextureView) "TV" else "SV", bgColor = pillBg) {
-                    useTextureView = !useTextureView
+                    // Row 2: Compact pills for Speed, Subtitle Mode, Surface/Texture toggle, and Font Size
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val pillBg = Color.White.copy(alpha = 0.08f)
+                        speedPill(pillBg)
+                        subModePill(pillBg)
+                        CompactPill(label = if (useTextureView) "TV" else "SV", bgColor = pillBg) {
+                            useTextureView = !useTextureView
+                        }
+                        Spacer(Modifier.weight(1f))
+                        CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
+                        CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
-                CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }
             }
         }
     }
