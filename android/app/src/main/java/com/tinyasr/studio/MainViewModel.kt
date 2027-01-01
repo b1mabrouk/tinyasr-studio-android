@@ -1,0 +1,447 @@
+package com.tinyasr.studio
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+
+data class UiState(
+    val prefs: AppPrefs = AppPrefs(),
+    val inputMode: String = "url", // "url" or "file"
+    val urlText: String = "",
+    val selectedUri: Uri? = null,
+    val selectedName: String = "",
+    val mediaUri: Uri? = null,
+    val mediaTitle: String = "",
+    val languages: List<LangStatus> = emptyList(),
+    val translateLanguages: List<TranslateLangItem> = emptyList(),
+    val cues: List<Cue> = emptyList(),
+    val stats: TranscribeStats? = null,
+    val busy: Boolean = false,
+    val progressPct: Float = 0f,
+    val statusMsg: String = "",
+    val isError: Boolean = false,
+    val trStatus: String = "",
+    val trIsError: Boolean = false,
+    val exportVariant: String = "original",
+    val searchQuery: String = "",
+    val subDisplayMode: SubDisplayMode = SubDisplayMode.BOTH,
+    val subFontSp: Float = 17f,
+    val isFullscreen: Boolean = false,
+    val aiPanelOpen: Boolean = false,
+    val editingCue: Cue? = null,
+    val toast: String? = null
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefsStore = PrefsStore(app)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private val modelsDir: File = File(app.filesDir, "models").apply { mkdirs() }
+    private val trModelsDir: File = File(app.filesDir, "translate_models").apply { mkdirs() }
+
+    private val _state = MutableStateFlow(UiState(prefs = prefsStore.load()))
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            loadCatalogs()
+        }
+    }
+
+    private fun loadCatalogs() {
+        try {
+            val langRaw = NativeBridge.nativeLanguageCatalog(modelsDir.absolutePath)
+            val langEnv = json.decodeFromString<Envelope<List<LangStatus>>>(langRaw)
+            val trRaw = NativeBridge.nativeTranslateCatalog()
+            val trEnv = json.decodeFromString<Envelope<List<TranslateLangItem>>>(trRaw)
+            _state.update {
+                it.copy(
+                    languages = langEnv.data.orEmpty(),
+                    translateLanguages = trEnv.data.orEmpty(),
+                    statusMsg = stringsFor(it.prefs.uiLang).ready
+                )
+            }
+        } catch (e: Throwable) {
+            _state.update {
+                it.copy(
+                    statusMsg = "Native library error: ${e.message}",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun updatePrefs(transform: (AppPrefs) -> AppPrefs) {
+        val updated = transform(_state.value.prefs)
+        prefsStore.save(updated)
+        _state.update { it.copy(prefs = updated) }
+    }
+
+    fun setInputMode(mode: String) = _state.update { it.copy(inputMode = mode) }
+    fun setUrlText(url: String) = _state.update { it.copy(urlText = url) }
+    fun setSearchQuery(q: String) = _state.update { it.copy(searchQuery = q) }
+    fun setExportVariant(v: String) = _state.update { it.copy(exportVariant = v) }
+    fun setSubDisplayMode(m: SubDisplayMode) = _state.update { it.copy(subDisplayMode = m) }
+    fun adjustSubFont(delta: Float) = _state.update { it.copy(subFontSp = (it.subFontSp + delta).coerceIn(11f, 34f)) }
+    fun setFullscreen(fs: Boolean) = _state.update { it.copy(isFullscreen = fs) }
+    fun toggleAiPanel() = _state.update { it.copy(aiPanelOpen = !it.aiPanelOpen) }
+    fun openCueEditor(cue: Cue?) = _state.update { it.copy(editingCue = cue) }
+    fun clearToast() = _state.update { it.copy(toast = null) }
+
+    fun saveEditedCue(id: Int, newText: String, newTr: String) {
+        _state.update { st ->
+            val updated = st.cues.map { c ->
+                if (c.id == id) c.copy(
+                    text = newText.trim(),
+                    translation = newTr.trim().ifEmpty { null }
+                ) else c
+            }
+            st.copy(cues = updated, editingCue = null)
+        }
+    }
+
+    fun onMediaPicked(uri: Uri) {
+        val ctx = getApplication<Application>()
+        try {
+            ctx.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Throwable) {}
+        val name = queryDisplayName(uri) ?: "media"
+        _state.update {
+            it.copy(
+                inputMode = "file",
+                selectedUri = uri,
+                selectedName = name,
+                mediaUri = uri,
+                mediaTitle = name,
+                isError = false,
+                statusMsg = name
+            )
+        }
+    }
+
+    fun onSubtitlePicked(uri: Uri) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val name = queryDisplayName(uri) ?: "subtitle.srt"
+                val content = ctx.contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                } ?: error("Failed to read subtitle file.")
+                val stem = name.substringBeforeLast('.')
+                val raw = NativeBridge.nativeParseSubtitle(content, stem)
+                val env = json.decodeFromString<Envelope<TranscribeOutput>>(raw)
+                if (!env.ok || env.data == null) {
+                    error(env.error ?: "Invalid subtitle file.")
+                }
+                val parsed = env.data
+                _state.update {
+                    it.copy(
+                        cues = parsed.cues,
+                        stats = parsed.stats,
+                        exportVariant = "original",
+                        trStatus = "",
+                        trIsError = false,
+                        progressPct = 100f,
+                        isError = false,
+                        statusMsg = "${parsed.cues.size} cues • ${parsed.stats.detectedLang.uppercase()}",
+                        toast = "$name (${parsed.cues.size})"
+                    )
+                }
+            } catch (e: Throwable) {
+                _state.update {
+                    it.copy(statusMsg = e.message ?: "Subtitle import failed", isError = true, toast = e.message)
+                }
+            }
+        }
+    }
+
+    fun handleSendIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val type = intent.type ?: return
+        if (type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+            val urlRegex = Regex("https?://\\S+")
+            val match = urlRegex.find(shared)?.value
+            if (match != null) {
+                _state.update { it.copy(inputMode = "url", urlText = match) }
+            }
+        } else if (type.startsWith("video/") || type.startsWith("audio/")) {
+            @Suppress("DEPRECATION")
+            val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            if (uri != null) onMediaPicked(uri)
+        }
+    }
+
+    fun cancel() {
+        NativeBridge.nativeCancel()
+        UrlDownloader.cancelActive()
+        _state.update { it.copy(busy = false, statusMsg = "Cancelled.", isError = false) }
+    }
+
+    fun startTranscription() {
+        val st = _state.value
+        if (st.busy) return
+        val str = stringsFor(st.prefs.uiLang)
+        if (st.inputMode == "url" && st.urlText.trim().isEmpty()) {
+            _state.update { it.copy(toast = str.needUrl) }
+            return
+        }
+        if (st.inputMode == "file" && st.selectedUri == null) {
+            _state.update { it.copy(toast = str.needFile) }
+            return
+        }
+
+        val ctx = getApplication<Application>()
+        _state.update {
+            it.copy(
+                busy = true,
+                progressPct = 2f,
+                statusMsg = "...",
+                isError = false,
+                trStatus = "",
+                trIsError = false,
+                cues = emptyList(),
+                stats = null
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (pcm, mediaUri, title, mediaPathStr) = if (st.inputMode == "url") {
+                    val (file, dlTitle) = UrlDownloader.download(
+                        ctx, st.urlText.trim(), st.prefs.downloadVideo
+                    ) { pct, msg ->
+                        _state.update { it.copy(progressPct = pct * 0.25f, statusMsg = msg) }
+                    }
+                    _state.update {
+                        it.copy(
+                            progressPct = 28f,
+                            statusMsg = "Decoding audio...",
+                            mediaUri = if (st.prefs.downloadVideo) Uri.fromFile(file) else null,
+                            mediaTitle = dlTitle
+                        )
+                    }
+                    val samples = AudioDecoder.decodeFileTo16kMono(
+                        ctx, file, { !_state.value.busy }
+                    ) { frac ->
+                        _state.update { it.copy(progressPct = 28f + frac * 12f) }
+                    }
+                    if (!st.prefs.downloadVideo) file.delete()
+                    Quad(
+                        samples,
+                        if (st.prefs.downloadVideo) Uri.fromFile(file) else null,
+                        dlTitle,
+                        if (st.prefs.downloadVideo) file.absolutePath else ""
+                    )
+                } else {
+                    val uri = st.selectedUri!!
+                    _state.update { it.copy(progressPct = 5f, statusMsg = "Decoding audio...") }
+                    val samples = AudioDecoder.decodeTo16kMono(
+                        ctx, uri, { !_state.value.busy }
+                    ) { frac ->
+                        _state.update { it.copy(progressPct = 5f + frac * 25f) }
+                    }
+                    Quad(samples, uri, st.selectedName.ifBlank { "media" }, uri.toString())
+                }
+
+                val callback = object : NativeBridge.ProgressCallback {
+                    override fun onProgress(percent: Float, message: String) {
+                        val mapped = if (st.inputMode == "url") 40f + percent * 0.6f else 30f + percent * 0.7f
+                        _state.update { it.copy(progressPct = mapped.coerceIn(0f, 100f), statusMsg = message) }
+                    }
+                }
+
+                val raw = NativeBridge.nativeTranscribePcm(
+                    pcm,
+                    st.prefs.asrLang,
+                    st.prefs.beam,
+                    st.prefs.threads,
+                    st.prefs.hotwords,
+                    st.prefs.smartMerge,
+                    modelsDir.absolutePath,
+                    title,
+                    mediaPathStr,
+                    callback
+                )
+                val env = json.decodeFromString<Envelope<TranscribeOutput>>(raw)
+                if (!env.ok || env.data == null) {
+                    error(env.error ?: "Transcription failed.")
+                }
+                val result = env.data
+                val langRaw = NativeBridge.nativeLanguageCatalog(modelsDir.absolutePath)
+                val langEnv = json.decodeFromString<Envelope<List<LangStatus>>>(langRaw)
+
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        progressPct = 100f,
+                        isError = false,
+                        statusMsg = "${result.stats.detectedLang.uppercase()} • ${"%.2f".format(result.stats.decodeTimeS)}s • ${"%.1f".format(result.stats.realtimeFactor)}×",
+                        cues = result.cues,
+                        stats = result.stats,
+                        mediaUri = mediaUri ?: it.mediaUri,
+                        mediaTitle = title,
+                        languages = langEnv.data ?: it.languages,
+                        exportVariant = "original",
+                        toast = "${result.cues.size} cues (${result.stats.wordsCount} words)"
+                    )
+                }
+
+                if (st.prefs.autoTranslate && result.cues.isNotEmpty() &&
+                    !result.stats.detectedLang.equals(st.prefs.translateLang, ignoreCase = true)
+                ) {
+                    startTranslation()
+                }
+            } catch (e: Throwable) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        isError = true,
+                        statusMsg = e.message ?: "Error",
+                        toast = e.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun startTranslation() {
+        val st = _state.value
+        if (st.cues.isEmpty() || st.busy) return
+        val srcLang = st.stats?.detectedLang?.takeIf { it.isNotBlank() && it != "auto" }
+            ?: st.prefs.asrLang.takeIf { it != "auto" }
+            ?: "tr"
+        val opts = TranslateOptions(
+            engine = st.prefs.translateEngine,
+            targetLang = st.prefs.translateLang,
+            aiProvider = st.prefs.aiProvider,
+            aiBaseUrl = st.prefs.aiBaseUrl,
+            aiModel = st.prefs.aiModel,
+            aiApiKey = st.prefs.aiApiKey,
+            aiContext = st.prefs.aiContext
+        )
+
+        _state.update { it.copy(busy = true, trStatus = "...", trIsError = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val cuesJson = json.encodeToString(st.cues)
+                val optsJson = json.encodeToString(opts)
+                val cb = object : NativeBridge.ProgressCallback {
+                    override fun onProgress(percent: Float, message: String) {
+                        _state.update { it.copy(progressPct = percent.coerceIn(0f, 100f), trStatus = message) }
+                    }
+                }
+                val raw = NativeBridge.nativeTranslateCues(
+                    cuesJson, srcLang, optsJson, trModelsDir.absolutePath, cb
+                )
+                val env = json.decodeFromString<Envelope<TranslatePayload>>(raw)
+                if (!env.ok || env.data == null) {
+                    error(env.error ?: "Translation failed.")
+                }
+                val payload = env.data
+                val updatedCues = st.cues.mapIndexed { idx, c ->
+                    c.copy(translation = payload.translations.getOrNull(idx))
+                }
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        progressPct = 100f,
+                        cues = updatedCues,
+                        exportVariant = "translated",
+                        trStatus = "${updatedCues.size} cues (${payload.route})",
+                        trIsError = false,
+                        toast = payload.route
+                    )
+                }
+            } catch (e: Throwable) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        trStatus = e.message ?: "Translation failed",
+                        trIsError = true,
+                        toast = e.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun formatExportText(format: String): String? {
+        val st = _state.value
+        if (st.cues.isEmpty()) return null
+        val cuesJson = json.encodeToString(st.cues)
+        val raw = NativeBridge.nativeFormatSubtitle(cuesJson, format, st.exportVariant)
+        val env = json.decodeFromString<Envelope<String>>(raw)
+        return if (env.ok) env.data else null
+    }
+
+    fun writeExportToUri(uri: Uri, format: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val text = formatExportText(format) ?: error("Nothing to export.")
+                val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+                ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(bom)
+                    out.write(text.toByteArray(Charsets.UTF_8))
+                } ?: error("Failed to open destination file.")
+                _state.update { it.copy(toast = "Saved .$format") }
+            } catch (e: Throwable) {
+                _state.update { it.copy(toast = e.message ?: "Save failed") }
+            }
+        }
+    }
+
+    fun shareExport(format: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val text = formatExportText(format) ?: error("Nothing to share.")
+                val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
+                val base = (_state.value.stats?.title ?: "subtitles")
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    .take(60)
+                val outFile = File(dir, "$base.${_state.value.exportVariant}.$format")
+                val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+                outFile.writeBytes(bom + text.toByteArray(Charsets.UTF_8))
+                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", outFile)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(Intent.createChooser(share, "Share .$format").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Throwable) {
+                _state.update { it.copy(toast = e.message ?: "Share failed") }
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        val ctx = getApplication<Application>()
+        return try {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (_: Throwable) {
+            uri.lastPathSegment
+        }
+    }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+}
