@@ -65,18 +65,34 @@ jobs:
           ls -lh ../android/app/src/main/jniLibs/armeabi-v7a/
           ls -lh ../android/app/src/main/jniLibs/x86_64/
 
-      - name: Generate release keystore for V1+V2 signing
+      - name: Prepare release keystore for V1+V2 signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           KS_PATH="$RUNNER_TEMP/tinyasr-release.jks"
-          KS_PASS="${{ secrets.ANDROID_KEYSTORE_PASS || 'TinyASRReleaseKey2027' }}"
-          keytool -genkeypair -v -keystore "$KS_PATH" \
-            -storetype JKS -alias tinyasr -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$KS_PASS" -keypass "$KS_PASS" \
-            -dname "CN=TinyASR Studio, OU=OpenSource, O=TinyASR, L=Global, S=NA, C=US"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using permanent release keystore from GitHub Secrets"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KS_PATH"
+            KS_PASS="$ANDROID_KEYSTORE_PASS"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-tinyasr}"
+            KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret set; generating ephemeral release keystore"
+            KS_PASS="${ANDROID_KEYSTORE_PASS:-TinyASRReleaseKey2027}"
+            KEY_ALIAS="tinyasr"
+            KEY_PASS="$KS_PASS"
+            keytool -genkeypair -v -keystore "$KS_PATH" \
+              -storetype JKS -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=TinyASR Studio, OU=OpenSource, O=TinyASR, L=Global, S=NA, C=US"
+          fi
           echo "TINYASR_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
           echo "TINYASR_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
-          echo "TINYASR_KEY_ALIAS=tinyasr" >> "$GITHUB_ENV"
-          echo "TINYASR_KEY_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+          echo "TINYASR_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "TINYASR_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
