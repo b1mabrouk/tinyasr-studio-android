@@ -55,7 +55,10 @@ data class UiState(
     val updateProgressPct: Float = 0f,
     val updateStatusText: String = "",
     val downloadedApkPath: String? = null,
-    val waitingInstallPermission: Boolean = false
+    val waitingInstallPermission: Boolean = false,
+    val projects: List<ProjectSummary> = emptyList(),
+    val activeProjectId: String? = null,
+    val availableFonts: List<SubFontOption> = emptyList()
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -77,11 +80,164 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch(Dispatchers.IO) {
             AppUpdater.cleanupOldApks(app)
+            val fonts = ProjectStore.listFonts(app)
+            val summaries = ProjectStore.listSummaries(app)
+            _state.update { it.copy(availableFonts = fonts, projects = summaries) }
+            val lastId = _state.value.prefs.lastProjectId
+            if (lastId.isNotBlank()) {
+                val restored = ProjectStore.load(app, lastId)
+                if (restored != null) applyRestoredProject(restored, silent = true)
+            }
             loadCatalogs()
         }
         viewModelScope.launch(Dispatchers.IO) {
             delay(1800L)
             checkForAppUpdate(manual = false)
+        }
+    }
+
+    private fun applyRestoredProject(proj: ProjectData, silent: Boolean) {
+        val str = stringsFor(_state.value.prefs.uiLang)
+        val uri = proj.mediaPath?.takeIf { it.isNotBlank() }?.let { mp ->
+            if (mp.startsWith("content://")) Uri.parse(mp)
+            else File(mp).takeIf { it.isFile }?.let { Uri.fromFile(it) }
+        }
+        val hasTr = proj.cues.any { !it.translation.isNullOrBlank() }
+        updatePrefs {
+            it.copy(
+                lastProjectId = proj.id,
+                subFontKey = proj.subFontKey,
+                subBold = proj.subBold,
+                subColorHex = proj.subColorHex,
+                subBgOpacity = proj.subBgOpacity
+            )
+        }
+        _state.update {
+            it.copy(
+                activeProjectId = proj.id,
+                inputMode = proj.inputMode.ifBlank { "url" },
+                urlText = proj.urlText,
+                selectedUri = uri,
+                selectedName = proj.mediaTitle,
+                mediaUri = uri,
+                mediaTitle = proj.mediaTitle,
+                cues = proj.cues,
+                stats = proj.stats,
+                exportVariant = if (hasTr) "translated" else "original",
+                trStatus = proj.trStatus,
+                trIsError = false,
+                progressPct = if (proj.cues.isNotEmpty()) 100f else 0f,
+                statusMsg = if (proj.cues.isNotEmpty()) "${str.projectRestored}: ${proj.name}" else it.statusMsg,
+                toast = if (!silent) "${str.projectRestored}: ${proj.name}" else it.toast
+            )
+        }
+    }
+
+    private fun persistActiveProject(
+        forceId: String? = null,
+        nameOverride: String? = null,
+        mediaPathOverride: String? = null,
+        cuesOverride: List<Cue>? = null,
+        statsOverride: TranscribeStats? = null,
+        trStatusOverride: String? = null
+    ) {
+        val ctx = getApplication<Application>()
+        val st = _state.value
+        val pid = forceId ?: st.activeProjectId ?: ProjectStore.newProjectId()
+        val mediaStr = mediaPathOverride ?: st.mediaUri?.let { u ->
+            if (u.scheme == "file") u.path else u.toString()
+        }
+        val proj = ProjectData(
+            id = pid,
+            name = nameOverride ?: st.stats?.title ?: st.mediaTitle.ifBlank { st.urlText },
+            inputMode = st.inputMode,
+            urlText = st.urlText,
+            mediaPath = mediaStr,
+            mediaTitle = st.mediaTitle,
+            stats = statsOverride ?: st.stats,
+            cues = cuesOverride ?: st.cues,
+            translateLang = st.prefs.translateLang,
+            trStatus = trStatusOverride ?: st.trStatus,
+            subFontKey = st.prefs.subFontKey,
+            subBold = st.prefs.subBold,
+            subColorHex = st.prefs.subColorHex,
+            subBgOpacity = st.prefs.subBgOpacity
+        )
+        val summary = ProjectStore.save(ctx, proj) ?: return
+        val list = ProjectStore.listSummaries(ctx)
+        updatePrefs { it.copy(lastProjectId = summary.id) }
+        _state.update { it.copy(activeProjectId = summary.id, projects = list) }
+    }
+
+    fun newProject() {
+        val str = stringsFor(_state.value.prefs.uiLang)
+        updatePrefs { it.copy(lastProjectId = "") }
+        _state.update {
+            it.copy(
+                activeProjectId = null,
+                inputMode = "url",
+                urlText = "",
+                selectedUri = null,
+                selectedName = "",
+                mediaUri = null,
+                mediaTitle = "",
+                cues = emptyList(),
+                stats = null,
+                trStatus = "",
+                trIsError = false,
+                progressPct = 0f,
+                statusMsg = str.ready,
+                isError = false,
+                searchQuery = "",
+                exportVariant = "original"
+            )
+        }
+    }
+
+    fun openProject(id: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = ProjectStore.load(ctx, id) ?: return@launch
+            applyRestoredProject(loaded, silent = false)
+        }
+    }
+
+    fun deleteProject(id: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            ProjectStore.delete(ctx, id)
+            val list = ProjectStore.listSummaries(ctx)
+            val wasActive = _state.value.activeProjectId == id
+            if (wasActive) {
+                newProject()
+            }
+            _state.update { it.copy(projects = list) }
+        }
+    }
+
+    fun renameProject(id: String, newName: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            ProjectStore.rename(ctx, id, newName)
+            val list = ProjectStore.listSummaries(ctx)
+            _state.update { it.copy(projects = list) }
+        }
+    }
+
+    fun importFont(uri: Uri) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val opt = ProjectStore.importFontFromUri(ctx, uri)
+            if (opt != null) {
+                val fonts = ProjectStore.listFonts(ctx)
+                updatePrefs { it.copy(subFontKey = opt.key) }
+                _state.update { it.copy(availableFonts = fonts, toast = "Font: ${opt.label}") }
+                if (_state.value.activeProjectId != null) {
+                    persistActiveProject()
+                }
+            } else {
+                _state.update { it.copy(toast = "Unsupported font (use .ttf/.otf)") }
+            }
         }
     }
 
@@ -261,6 +417,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(prefs = updated) }
     }
 
+    fun updateSubStyle(transform: (AppPrefs) -> AppPrefs) {
+        updatePrefs(transform)
+        if (_state.value.activeProjectId != null) {
+            viewModelScope.launch(Dispatchers.IO) { persistActiveProject() }
+        }
+    }
+
     fun setInputMode(mode: String) = _state.update { it.copy(inputMode = mode) }
     fun setUrlText(url: String) = _state.update { it.copy(urlText = url) }
     fun setSearchQuery(q: String) = _state.update { it.copy(searchQuery = q) }
@@ -273,6 +436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearToast() = _state.update { it.copy(toast = null) }
 
     fun saveEditedCue(id: Int, newText: String, newTr: String) {
+        var updatedList: List<Cue> = emptyList()
         _state.update { st ->
             val updated = st.cues.map { c ->
                 if (c.id == id) c.copy(
@@ -280,7 +444,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     translation = newTr.trim().ifEmpty { null }
                 ) else c
             }
+            updatedList = updated
             st.copy(cues = updated, editingCue = null)
+        }
+        if (updatedList.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) { persistActiveProject(cuesOverride = updatedList) }
         }
     }
 
@@ -302,6 +470,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 isError = false,
                 statusMsg = name
             )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            persistActiveProject(nameOverride = name, mediaPathOverride = uri.toString())
         }
     }
 
@@ -333,6 +504,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         toast = "$name (${parsed.cues.size})"
                     )
                 }
+                persistActiveProject(
+                    nameOverride = parsed.stats.title.ifBlank { stem },
+                    cuesOverride = parsed.cues,
+                    statsOverride = parsed.stats,
+                    trStatusOverride = ""
+                )
             } catch (e: Throwable) {
                 _state.update {
                     it.copy(statusMsg = e.message ?: "Subtitle import failed", isError = true, toast = e.message)
@@ -457,6 +634,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val langRaw = NativeBridge.nativeLanguageCatalog(modelsDir.absolutePath)
                 val langEnv = json.decodeFromString<Envelope<List<LangStatus>>>(langRaw)
 
+                val newProjId = ProjectStore.newProjectId()
+                var finalMediaUri = mediaUri
+                var finalMediaPath = mediaPathStr
+                if (st.inputMode == "url" && st.prefs.downloadVideo && mediaPathStr.isNotBlank()) {
+                    val srcFile = File(mediaPathStr)
+                    if (srcFile.isFile) {
+                        val permFile = ProjectStore.copyTempMediaToProject(ctx, newProjId, srcFile)
+                        finalMediaPath = permFile.absolutePath
+                        finalMediaUri = Uri.fromFile(permFile)
+                    }
+                }
+
                 _state.update {
                     it.copy(
                         busy = false,
@@ -465,13 +654,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         statusMsg = "${result.stats.detectedLang.uppercase()} • ${"%.2f".format(result.stats.decodeTimeS)}s • ${"%.1f".format(result.stats.realtimeFactor)}×",
                         cues = result.cues,
                         stats = result.stats,
-                        mediaUri = mediaUri ?: it.mediaUri,
+                        mediaUri = finalMediaUri ?: it.mediaUri,
                         mediaTitle = title,
                         languages = langEnv.data ?: it.languages,
                         exportVariant = "original",
                         toast = "${result.cues.size} cues (${result.stats.wordsCount} words)"
                     )
                 }
+
+                persistActiveProject(
+                    forceId = newProjId,
+                    nameOverride = result.stats.title.ifBlank { title },
+                    mediaPathOverride = finalMediaPath.ifBlank { null },
+                    cuesOverride = result.cues,
+                    statsOverride = result.stats,
+                    trStatusOverride = ""
+                )
 
                 if (st.prefs.autoTranslate && result.cues.isNotEmpty() &&
                     !result.stats.detectedLang.equals(st.prefs.translateLang, ignoreCase = true)
@@ -529,17 +727,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val updatedCues = st.cues.mapIndexed { idx, c ->
                     c.copy(translation = payload.translations.getOrNull(idx))
                 }
+                val trMsg = "${updatedCues.size} cues (${payload.route})"
                 _state.update {
                     it.copy(
                         busy = false,
                         progressPct = 100f,
                         cues = updatedCues,
                         exportVariant = "translated",
-                        trStatus = "${updatedCues.size} cues (${payload.route})",
+                        trStatus = trMsg,
                         trIsError = false,
                         toast = payload.route
                     )
                 }
+                persistActiveProject(cuesOverride = updatedCues, trStatusOverride = trMsg)
             } catch (e: Throwable) {
                 Log.e("TinyAsrVM", "Translation failed", e)
                 _state.update {

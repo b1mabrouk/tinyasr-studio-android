@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -134,6 +135,8 @@ fun TinyAsrScreen(vm: MainViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var settingsOpen by remember { mutableStateOf(false) }
+    var projectsOpen by remember { mutableStateOf(false) }
+    var renamingProj by remember { mutableStateOf<ProjectSummary?>(null) }
     var pendingExportFormat by remember { mutableStateOf("srt") }
 
     DisposableEffect(lifecycleOwner) {
@@ -154,6 +157,9 @@ fun TinyAsrScreen(vm: MainViewModel) {
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         if (uri != null) vm.writeExportToUri(uri, pendingExportFormat)
+    }
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importFont(uri)
     }
 
     LaunchedEffect(st.toast) {
@@ -247,11 +253,18 @@ fun TinyAsrScreen(vm: MainViewModel) {
                                                 .background(AccentSky.copy(alpha = 0.16f))
                                                 .padding(horizontal = 7.dp, vertical = 1.dp)
                                         ) {
-                                            Text("v${st.appVersion.ifBlank { "0.4.0" }}", fontSize = 10.sp, color = AccentSky, fontWeight = FontWeight.SemiBold)
+                                            Text("v${st.appVersion.ifBlank { "0.5.0" }}", fontSize = 10.sp, color = AccentSky, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
                                     Text(s.subtitle, fontSize = 10.5.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
+                                FrostedIconButton(
+                                    icon = Icons.Default.FolderOpen,
+                                    contentDescription = s.projects,
+                                    tint = if (st.projects.isNotEmpty()) AccentSky else TextMain,
+                                    onClick = { projectsOpen = true }
+                                )
+                                Spacer(Modifier.width(6.dp))
                                 FrostedIconButton(
                                     icon = if (st.availableUpdate != null) Icons.Default.SystemUpdate else Icons.Default.Refresh,
                                     contentDescription = s.checkUpdatesDesc,
@@ -385,6 +398,10 @@ fun TinyAsrScreen(vm: MainViewModel) {
                                         subFontSp = st.subFontSp,
                                         isFullscreen = st.isFullscreen,
                                         strings = s,
+                                        subFontKey = st.prefs.subFontKey,
+                                        subBold = st.prefs.subBold,
+                                        subColorHex = st.prefs.subColorHex,
+                                        subBgOpacity = st.prefs.subBgOpacity,
                                         onSubModeChange = vm::setSubDisplayMode,
                                         onFontChange = vm::adjustSubFont,
                                         onFullscreenToggle = vm::setFullscreen
@@ -920,6 +937,71 @@ fun TinyAsrScreen(vm: MainViewModel) {
                             colors = SwitchDefaults.colors(checkedTrackColor = AccentIndigo, checkedThumbColor = TextMain)
                         )
                     }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                    Text(s.subStyleTitle, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = AccentSky)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val fontOptions = st.availableFonts.ifEmpty {
+                            listOf(
+                                SubFontOption("default", "Default"),
+                                SubFontOption("sans", "Sans-Serif"),
+                                SubFontOption("serif", "Serif"),
+                                SubFontOption("monospace", "Monospace")
+                            )
+                        }.map { it.key to it.label }
+                        DropdownField(
+                            label = s.subFont,
+                            selectedKey = st.prefs.subFontKey,
+                            options = fontOptions,
+                            onSelect = { k -> vm.updateSubStyle { it.copy(subFontKey = k) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = { fontPicker.launch(arrayOf("*/*")) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, AccentSky.copy(alpha = 0.45f)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                        ) {
+                            Text(s.importFont, color = AccentSky, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(s.subBold, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = st.prefs.subBold,
+                            onCheckedChange = { c -> vm.updateSubStyle { it.copy(subBold = c) } },
+                            colors = SwitchDefaults.colors(checkedTrackColor = AccentIndigo, checkedThumbColor = TextMain)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.subColor, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        listOf("#FFFFFF", "#FDE68A", "#38BDF8", "#4ADE80").forEach { hex ->
+                            val selected = st.prefs.subColorHex.equals(hex, ignoreCase = true)
+                            val c = try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Throwable) { Color.White }
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 30.dp else 26.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(c)
+                                    .then(
+                                        if (selected) Modifier.border(2.5.dp, AccentSky, RoundedCornerShape(999.dp))
+                                        else Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
+                                    )
+                                    .clickable { vm.updateSubStyle { it.copy(subColorHex = hex) } }
+                            )
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(s.subBgOpacity, color = TextMuted, fontSize = 12.sp)
+                            Text("${(st.prefs.subBgOpacity * 100).toInt()}%", color = AccentSky, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Slider(
+                            value = st.prefs.subBgOpacity.coerceIn(0f, 1f),
+                            onValueChange = { v -> vm.updateSubStyle { it.copy(subBgOpacity = v) } },
+                            colors = SliderDefaults.colors(thumbColor = AccentSky, activeTrackColor = AccentSky),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     Button(
                         onClick = { settingsOpen = false },
                         shape = RoundedCornerShape(12.dp),
@@ -930,6 +1012,153 @@ fun TinyAsrScreen(vm: MainViewModel) {
                     }
                 }
             }
+        }
+
+        // Saved Projects ModalBottomSheet
+        if (projectsOpen) {
+            val pSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { projectsOpen = false },
+                sheetState = pSheetState,
+                containerColor = Color(0xFF10172B),
+                contentColor = TextMain
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(s.savedProjects, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextMain)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(PrimaryGradient)
+                            .clickable {
+                                vm.newProject()
+                                projectsOpen = false
+                            }
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = BgCanvas, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.newProject, color = BgCanvas, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        }
+                    }
+                    if (st.projects.isEmpty()) {
+                        Text(
+                            s.noProjects,
+                            color = TextMuted,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.padding(vertical = 18.dp)
+                        )
+                    } else {
+                        st.projects.forEach { proj ->
+                            val isActive = proj.id == st.activeProjectId
+                            Surface(
+                                color = if (isActive) AccentSky.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isActive) AccentSky.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.10f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        vm.openProject(proj.id)
+                                        projectsOpen = false
+                                    }
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(proj.name, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (proj.urlText.isNotBlank()) {
+                                        Text(
+                                            proj.urlText,
+                                            color = TextMuted,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (proj.detectedLang.isNotBlank()) {
+                                            Text(proj.detectedLang.uppercase(), fontSize = 10.sp, color = AccentSky, fontWeight = FontWeight.Bold)
+                                        }
+                                        Text("${proj.cuesCount} ${s.cues}", fontSize = 10.5.sp, color = TextMuted)
+                                        if (proj.hasTranslations) {
+                                            Text("• ${s.varTranslated}", fontSize = 10.5.sp, color = AccentViolet)
+                                        }
+                                        if (proj.hasMedia) {
+                                            Text("• MP4", fontSize = 10.5.sp, color = OkEmerald)
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        TextButton(
+                                            onClick = { renamingProj = proj },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(s.rename, fontSize = 11.sp, color = AccentSky)
+                                        }
+                                        TextButton(
+                                            onClick = { vm.deleteProject(proj.id) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(s.delete, fontSize = 11.sp, color = ErrRose)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = { projectsOpen = false },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = GlassInner, contentColor = TextMain),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(s.done) }
+                }
+            }
+        }
+
+        // Rename Project Dialog
+        renamingProj?.let { p ->
+            var nameVal by remember(p.id) { mutableStateOf(p.name) }
+            AlertDialog(
+                onDismissRequest = { renamingProj = null },
+                containerColor = Color(0xFF121A2F),
+                shape = RoundedCornerShape(20.dp),
+                title = { Text(s.rename, fontWeight = FontWeight.Bold) },
+                text = {
+                    OutlinedTextField(
+                        value = nameVal,
+                        onValueChange = { nameVal = it },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            vm.renameProject(p.id, nameVal)
+                            renamingProj = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentSky, contentColor = BgCanvas)
+                    ) { Text(s.save, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renamingProj = null }) { Text(s.cancel) }
+                }
+            )
         }
 
         // Inline Cue Edit Dialog

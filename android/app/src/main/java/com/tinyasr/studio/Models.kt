@@ -92,7 +92,50 @@ data class AppPrefs(
     val aiBaseUrl: String = "https://generativelanguage.googleapis.com/v1beta/openai",
     val aiModel: String = "gemini-2.5-flash",
     val aiApiKey: String = "",
-    val aiContext: String = ""
+    val aiContext: String = "",
+    val lastProjectId: String = "",
+    val subFontKey: String = "default",
+    val subBold: Boolean = true,
+    val subColorHex: String = "#FFFFFF",
+    val subBgOpacity: Float = 0.62f
+)
+
+@Serializable
+data class ProjectData(
+    val id: String = "",
+    val name: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val inputMode: String = "url",
+    val urlText: String = "",
+    val mediaPath: String? = null,
+    val mediaTitle: String = "",
+    val stats: TranscribeStats? = null,
+    val cues: List<Cue> = emptyList(),
+    val translateLang: String = "ar",
+    val trStatus: String = "",
+    val subFontKey: String = "default",
+    val subBold: Boolean = true,
+    val subColorHex: String = "#FFFFFF",
+    val subBgOpacity: Float = 0.62f
+)
+
+data class ProjectSummary(
+    val id: String,
+    val name: String,
+    val urlText: String,
+    val inputMode: String,
+    val detectedLang: String,
+    val cuesCount: Int,
+    val hasTranslations: Boolean,
+    val hasMedia: Boolean,
+    val updatedAt: Long
+)
+
+data class SubFontOption(
+    val key: String,
+    val label: String,
+    val filePath: String? = null
 )
 
 enum class SubDisplayMode { BOTH, TRANSLATED, ORIGINAL, OFF }

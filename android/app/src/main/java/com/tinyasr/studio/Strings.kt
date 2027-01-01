@@ -70,7 +70,20 @@ data class UiStrings(
     val checkUpdatesDesc: String,
     val settingsTitle: String,
     val advancedSettings: String,
-    val done: String
+    val done: String,
+    val projects: String,
+    val savedProjects: String,
+    val newProject: String,
+    val noProjects: String,
+    val rename: String,
+    val delete: String,
+    val subStyleTitle: String,
+    val subFont: String,
+    val importFont: String,
+    val subBold: String,
+    val subColor: String,
+    val subBgOpacity: String,
+    val projectRestored: String
 )
 
 fun stringsFor(lang: String): UiStrings = if (lang == "en") {
@@ -144,7 +157,20 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         checkUpdatesDesc = "Check for updates",
         settingsTitle = "Settings",
         advancedSettings = "Transcription Settings",
-        done = "Done"
+        done = "Done",
+        projects = "Projects",
+        savedProjects = "Saved Projects",
+        newProject = "New Project",
+        noProjects = "No saved projects yet. Transcribe a video or load subtitles to auto-save.",
+        rename = "Rename",
+        delete = "Delete",
+        subStyleTitle = "Subtitle Font & Style",
+        subFont = "Font Family",
+        importFont = "+ .TTF",
+        subBold = "Bold subtitles",
+        subColor = "Text Color",
+        subBgOpacity = "Background Opacity",
+        projectRestored = "Restored project"
     )
 } else {
     UiStrings(
@@ -217,6 +243,19 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         checkUpdatesDesc = "التحقق من التحديثات",
         settingsTitle = "الإعدادات",
         advancedSettings = "إعدادات التفريغ المتقدمة",
-        done = "تم"
+        done = "تم",
+        projects = "المشاريع",
+        savedProjects = "المشاريع المحفوظة",
+        newProject = "مشروع جديد",
+        noProjects = "لا توجد مشاريع محفوظة بعد. فرّغ فيديو أو ارفع ترجمة ليُحفظ تلقائياً.",
+        rename = "إعادة تسمية",
+        delete = "حذف",
+        subStyleTitle = "خط ومظهر الترجمة",
+        subFont = "نوع الخط",
+        importFont = "+ خط TTF",
+        subBold = "خط عريض",
+        subColor = "لون النص",
+        subBgOpacity = "شفافية الخلفية",
+        projectRestored = "تم استرجاع المشروع"
     )
 }

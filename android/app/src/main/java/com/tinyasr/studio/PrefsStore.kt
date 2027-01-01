@@ -23,7 +23,12 @@ class PrefsStore(context: Context) {
                 ?: "https://generativelanguage.googleapis.com/v1beta/openai",
             aiModel = sp.getString("ai_model", "gemini-2.5-flash") ?: "gemini-2.5-flash",
             aiApiKey = sp.getString("ai_api_key", "") ?: "",
-            aiContext = sp.getString("ai_context", "") ?: ""
+            aiContext = sp.getString("ai_context", "") ?: "",
+            lastProjectId = sp.getString("last_project_id", "") ?: "",
+            subFontKey = sp.getString("sub_font_key", "default") ?: "default",
+            subBold = sp.getBoolean("sub_bold", true),
+            subColorHex = sp.getString("sub_color_hex", "#FFFFFF") ?: "#FFFFFF",
+            subBgOpacity = sp.getFloat("sub_bg_opacity", 0.62f)
         )
     }
 
@@ -44,6 +49,11 @@ class PrefsStore(context: Context) {
             .putString("ai_model", p.aiModel)
             .putString("ai_api_key", p.aiApiKey)
             .putString("ai_context", p.aiContext)
+            .putString("last_project_id", p.lastProjectId)
+            .putString("sub_font_key", p.subFontKey)
+            .putBoolean("sub_bold", p.subBold)
+            .putString("sub_color_hex", p.subColorHex)
+            .putFloat("sub_bg_opacity", p.subBgOpacity)
             .apply()
     }
 }

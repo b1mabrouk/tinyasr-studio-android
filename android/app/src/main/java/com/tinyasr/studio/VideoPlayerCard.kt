@@ -2,6 +2,7 @@ package com.tinyasr.studio
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.graphics.Typeface
 import android.net.Uri
 import android.util.Log
 import android.view.LayoutInflater
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -52,6 +54,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import java.io.File
 
 fun fmtTimeShort(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
@@ -146,10 +149,40 @@ fun VideoPlayerStage(
     subFontSp: Float,
     isFullscreen: Boolean,
     strings: UiStrings,
+    subFontKey: String = "default",
+    subBold: Boolean = true,
+    subColorHex: String = "#FFFFFF",
+    subBgOpacity: Float = 0.62f,
     onSubModeChange: (SubDisplayMode) -> Unit,
     onFontChange: (Float) -> Unit,
     onFullscreenToggle: (Boolean) -> Unit
 ) {
+    val ctx = LocalContext.current
+    val resolvedFontFamily = remember(subFontKey) {
+        when {
+            subFontKey == "sans" -> FontFamily.SansSerif
+            subFontKey == "serif" -> FontFamily.Serif
+            subFontKey == "monospace" -> FontFamily.Monospace
+            subFontKey.startsWith("file:") -> {
+                val fname = subFontKey.removePrefix("file:")
+                val f = File(ProjectStore.fontsDir(ctx), fname)
+                if (f.isFile) {
+                    try { FontFamily(Typeface.createFromFile(f)) } catch (_: Throwable) { FontFamily.Default }
+                } else FontFamily.Default
+            }
+            else -> FontFamily.Default
+        }
+    }
+    val resolvedTextColor = remember(subColorHex) {
+        try {
+            Color(android.graphics.Color.parseColor(subColorHex))
+        } catch (_: Throwable) {
+            Color.White
+        }
+    }
+    val resolvedWeight = if (subBold) FontWeight.Bold else FontWeight.Normal
+    val resolvedBgColor = Color.Black.copy(alpha = subBgOpacity.coerceIn(0f, 1f))
+    val resolvedSecBgColor = Color.Black.copy(alpha = (subBgOpacity * 0.8f).coerceIn(0f, 1f))
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -256,15 +289,16 @@ fun VideoPlayerStage(
                     Text(
                         text = primaryText,
                         style = TextStyle(
-                            color = Color.White,
+                            color = resolvedTextColor,
+                            fontFamily = resolvedFontFamily,
                             fontSize = (subFontSp * fontScale).sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = resolvedWeight,
                             textAlign = TextAlign.Center,
                             textDirection = TextDirection.Content,
                             shadow = outlineShadow
                         ),
                         modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(6.dp))
+                            .background(resolvedBgColor, RoundedCornerShape(6.dp))
                             .padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
@@ -274,14 +308,15 @@ fun VideoPlayerStage(
                         text = activeCue.text,
                         style = TextStyle(
                             color = Color(0xFFFDE68A),
+                            fontFamily = resolvedFontFamily,
                             fontSize = (subFontSp * fontScale * 0.78f).sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (subBold) FontWeight.SemiBold else FontWeight.Normal,
                             textAlign = TextAlign.Center,
                             textDirection = TextDirection.Content,
                             shadow = outlineShadow
                         ),
                         modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .background(resolvedSecBgColor, RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
