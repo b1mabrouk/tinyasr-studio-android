@@ -58,7 +58,16 @@ data class UiStrings(
     val ready: String,
     val needUrl: String,
     val needFile: String,
-    val codecUnsupported: String
+    val codecUnsupported: String,
+    val updateAvailable: String,
+    val updateNow: String,
+    val updateLater: String,
+    val checkingUpdates: String,
+    val upToDate: String,
+    val downloadingUpdate: String,
+    val installUpdate: String,
+    val allowInstallHint: String,
+    val checkUpdatesDesc: String
 )
 
 fun stringsFor(lang: String): UiStrings = if (lang == "en") {
@@ -120,7 +129,16 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         ready = "Ready.",
         needUrl = "Enter a video URL first.",
         needFile = "Pick a video or audio file first.",
-        codecUnsupported = "Video codec not supported on this device (H.264/VP9 recommended)"
+        codecUnsupported = "Video codec not supported on this device (H.264/VP9 recommended)",
+        updateAvailable = "New update available",
+        updateNow = "Update Now",
+        updateLater = "Later",
+        checkingUpdates = "Checking for updates...",
+        upToDate = "You have the latest version",
+        downloadingUpdate = "Downloading update...",
+        installUpdate = "Install Update",
+        allowInstallHint = "Allow TinyASR Studio to install updates, then return here.",
+        checkUpdatesDesc = "Check for updates"
     )
 } else {
     UiStrings(
@@ -181,6 +199,15 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         ready = "جاهز.",
         needUrl = "أدخل رابط الفيديو أولاً.",
         needFile = "اختر ملف فيديو أو صوت أولاً.",
-        codecUnsupported = "ترميز الفيديو غير مدعوم على هذا الجهاز (يفضّل H.264)"
+        codecUnsupported = "ترميز الفيديو غير مدعوم على هذا الجهاز (يفضّل H.264)",
+        updateAvailable = "تحديث جديد متوفر",
+        updateNow = "تحديث الآن",
+        updateLater = "لاحقاً",
+        checkingUpdates = "جارٍ التحقق من التحديثات...",
+        upToDate = "لديك أحدث إصدار",
+        downloadingUpdate = "جارٍ تحميل التحديث...",
+        installUpdate = "تثبيت التحديث",
+        allowInstallHint = "اسمح لتطبيق TinyASR Studio بتثبيت التحديثات ثم عُد للتطبيق.",
+        checkUpdatesDesc = "التحقق من التحديثات"
     )
 }

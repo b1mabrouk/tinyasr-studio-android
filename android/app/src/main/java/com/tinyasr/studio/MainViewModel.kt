@@ -8,7 +8,9 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class UiState(
     val prefs: AppPrefs = AppPrefs(),
@@ -43,7 +46,16 @@ data class UiState(
     val isFullscreen: Boolean = false,
     val aiPanelOpen: Boolean = false,
     val editingCue: Cue? = null,
-    val toast: String? = null
+    val toast: String? = null,
+    val appVersion: String = "0.3.0",
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDismissed: Boolean = false,
+    val checkingUpdate: Boolean = false,
+    val updatingApp: Boolean = false,
+    val updateProgressPct: Float = 0f,
+    val updateStatusText: String = "",
+    val downloadedApkPath: String? = null,
+    val waitingInstallPermission: Boolean = false
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -53,12 +65,170 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val modelsDir: File = File(app.filesDir, "models").apply { mkdirs() }
     private val trModelsDir: File = File(app.filesDir, "translate_models").apply { mkdirs() }
 
-    private val _state = MutableStateFlow(UiState(prefs = prefsStore.load()))
+    private val _state = MutableStateFlow(
+        UiState(
+            prefs = prefsStore.load(),
+            appVersion = AppUpdater.currentVersionName(app)
+        )
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
+    private val updateCancelled = AtomicBoolean(false)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
+            AppUpdater.cleanupOldApks(app)
             loadCatalogs()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(1800L)
+            checkForAppUpdate(manual = false)
+        }
+    }
+
+    fun checkForAppUpdate(manual: Boolean) {
+        if (_state.value.checkingUpdate || _state.value.updatingApp) return
+        val ctx = getApplication<Application>()
+        val str = stringsFor(_state.value.prefs.uiLang)
+        _state.update {
+            it.copy(
+                checkingUpdate = true,
+                toast = if (manual) str.checkingUpdates else it.toast
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val info = AppUpdater.checkForUpdate(ctx)
+                _state.update { st ->
+                    if (info != null) {
+                        st.copy(
+                            checkingUpdate = false,
+                            availableUpdate = info,
+                            updateDismissed = false,
+                            downloadedApkPath = null,
+                            waitingInstallPermission = false,
+                            toast = "${str.updateAvailable}: ${info.tagName}"
+                        )
+                    } else {
+                        st.copy(
+                            checkingUpdate = false,
+                            toast = if (manual) "${str.upToDate} (v${st.appVersion})" else st.toast
+                        )
+                    }
+                }
+            } catch (e: Throwable) {
+                Log.w("TinyAsrVM", "Update check failed", e)
+                _state.update {
+                    it.copy(
+                        checkingUpdate = false,
+                        toast = if (manual) (e.message ?: "Update check failed") else it.toast
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _state.update { it.copy(updateDismissed = true) }
+    }
+
+    fun cancelAppUpdate() {
+        updateCancelled.set(true)
+        _state.update { it.copy(updatingApp = false, updateStatusText = "", updateProgressPct = 0f) }
+    }
+
+    fun startAppUpdate() {
+        val st = _state.value
+        val info = st.availableUpdate ?: return
+        if (st.updatingApp) return
+        val ctx = getApplication<Application>()
+        val str = stringsFor(st.prefs.uiLang)
+
+        val existing = st.downloadedApkPath?.let { File(it) }
+        if (existing != null && existing.isFile && existing.length() > 10_000_000L) {
+            triggerInstall(existing)
+            return
+        }
+
+        updateCancelled.set(false)
+        _state.update {
+            it.copy(
+                updatingApp = true,
+                updateProgressPct = 0f,
+                updateStatusText = str.downloadingUpdate
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val apkFile = AppUpdater.downloadApk(
+                    ctx,
+                    info,
+                    isCancelled = { updateCancelled.get() }
+                ) { pct, downloaded, total ->
+                    val dlMb = "%.1f".format(downloaded / (1024f * 1024f))
+                    val totMb = if (total > 0) "%.1f".format(total / (1024f * 1024f)) else "?"
+                    _state.update {
+                        it.copy(
+                            updateProgressPct = pct,
+                            updateStatusText = "$dlMb / $totMb MB (${pct.toInt()}%)"
+                        )
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        updatingApp = false,
+                        updateProgressPct = 100f,
+                        downloadedApkPath = apkFile.absolutePath,
+                        updateStatusText = str.installUpdate
+                    )
+                }
+                triggerInstall(apkFile)
+            } catch (_: CancellationException) {
+                _state.update {
+                    it.copy(updatingApp = false, updateProgressPct = 0f, updateStatusText = "")
+                }
+            } catch (e: Throwable) {
+                Log.e("TinyAsrVM", "APK download failed", e)
+                _state.update {
+                    it.copy(
+                        updatingApp = false,
+                        updateProgressPct = 0f,
+                        updateStatusText = "",
+                        toast = e.message ?: "Update download failed"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun triggerInstall(apkFile: File) {
+        val ctx = getApplication<Application>()
+        val str = stringsFor(_state.value.prefs.uiLang)
+        try {
+            if (AppUpdater.canInstallApks(ctx)) {
+                _state.update { it.copy(waitingInstallPermission = false) }
+                AppUpdater.launchApkInstaller(ctx, apkFile)
+            } else {
+                _state.update {
+                    it.copy(
+                        waitingInstallPermission = true,
+                        toast = str.allowInstallHint
+                    )
+                }
+                AppUpdater.openInstallPermissionSettings(ctx)
+            }
+        } catch (e: Throwable) {
+            Log.e("TinyAsrVM", "launchApkInstaller failed", e)
+            _state.update { it.copy(toast = e.message ?: "Failed to open installer") }
+        }
+    }
+
+    fun onAppResumed() {
+        val st = _state.value
+        if (!st.waitingInstallPermission) return
+        val path = st.downloadedApkPath ?: return
+        val file = File(path)
+        if (file.isFile && AppUpdater.canInstallApks(getApplication())) {
+            triggerInstall(file)
         }
     }
 

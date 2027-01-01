@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -31,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private val BgDark = Color(0xFF0B1120)
@@ -81,6 +84,17 @@ fun TinyAsrScreen(vm: MainViewModel) {
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val player = rememberExoPlayer(st.mediaUri)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var pendingExportFormat by remember { mutableStateOf("srt") }
 
@@ -139,10 +153,23 @@ fun TinyAsrScreen(vm: MainViewModel) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text("TinyASR Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextMain)
                                 Spacer(Modifier.width(6.dp))
-                                Text("v0.2.3", fontSize = 11.sp, color = AccentCyan)
+                                Text("v${st.appVersion.ifBlank { "0.3.0" }}", fontSize = 11.sp, color = AccentCyan)
                             }
                             Text(s.subtitle, fontSize = 11.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        IconButton(
+                            onClick = { vm.checkForAppUpdate(manual = true) },
+                            enabled = !st.checkingUpdate && !st.updatingApp,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                if (st.availableUpdate != null) Icons.Default.SystemUpdate else Icons.Default.Refresh,
+                                contentDescription = s.checkUpdatesDesc,
+                                tint = if (st.availableUpdate != null) OkGreen else AccentCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Row(
                             modifier = Modifier
                                 .background(CardDark, RoundedCornerShape(8.dp))
@@ -150,6 +177,89 @@ fun TinyAsrScreen(vm: MainViewModel) {
                         ) {
                             LangChip("EN", st.prefs.uiLang == "en") { vm.updatePrefs { it.copy(uiLang = "en") } }
                             LangChip("عربي", st.prefs.uiLang == "ar") { vm.updatePrefs { it.copy(uiLang = "ar") } }
+                        }
+                    }
+                }
+
+                // In-App GitHub Update Banner
+                val updateInfo = st.availableUpdate
+                if (updateInfo != null && !st.updateDismissed) {
+                    item {
+                        Surface(
+                            color = Color(0xFF0F2438),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f))
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = OkGreen, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "${s.updateAvailable}: ${updateInfo.tagName}",
+                                            color = TextMain,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp
+                                        )
+                                        val sizeMb = "%.1f MB".format(updateInfo.sizeBytes / (1024f * 1024f))
+                                        Text(
+                                            "${updateInfo.abi} • $sizeMb",
+                                            color = AccentCyan,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                                if (updateInfo.releaseNotes.isNotBlank()) {
+                                    Text(
+                                        updateInfo.releaseNotes,
+                                        color = TextMuted,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (st.updatingApp) {
+                                    LinearProgressIndicator(
+                                        progress = { (st.updateProgressPct / 100f).coerceIn(0f, 1f) },
+                                        color = OkGreen,
+                                        trackColor = CardInner,
+                                        modifier = Modifier.fillMaxWidth().height(6.dp)
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(st.updateStatusText, color = AccentCyan, fontSize = 11.5.sp)
+                                        TextButton(onClick = vm::cancelAppUpdate) {
+                                            Text(s.cancel, color = ErrRed, fontSize = 12.sp)
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = vm::startAppUpdate,
+                                            colors = ButtonDefaults.buttonColors(containerColor = OkGreen, contentColor = BgDark),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                if (st.downloadedApkPath != null) s.installUpdate else s.updateNow,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.5.sp
+                                            )
+                                        }
+                                        OutlinedButton(onClick = vm::dismissUpdateBanner) {
+                                            Text(s.updateLater, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
