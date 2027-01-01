@@ -13,17 +13,17 @@ android {
 
     defaultConfig {
         applicationId = "com.tinyasr.studio"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "x86_64")
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false
         }
     }
@@ -36,6 +36,8 @@ android {
                 storePassword = System.getenv("TINYASR_KEYSTORE_PASSWORD") ?: ""
                 keyAlias = System.getenv("TINYASR_KEY_ALIAS") ?: ""
                 keyPassword = System.getenv("TINYASR_KEY_PASSWORD") ?: ""
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
