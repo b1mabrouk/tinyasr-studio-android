@@ -139,7 +139,7 @@ fun TinyAsrScreen(vm: MainViewModel) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text("TinyASR Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextMain)
                                 Spacer(Modifier.width(6.dp))
-                                Text("v0.2.0", fontSize = 11.sp, color = AccentCyan)
+                                Text("v0.2.1", fontSize = 11.sp, color = AccentCyan)
                             }
                             Text(s.subtitle, fontSize = 11.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -163,15 +163,30 @@ fun TinyAsrScreen(vm: MainViewModel) {
                             border = BorderStroke(1.dp, BorderDark)
                         ) {
                             Column(Modifier.padding(8.dp)) {
-                                if (st.mediaTitle.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
                                     Text(
-                                        st.mediaTitle,
+                                        st.mediaTitle.ifBlank { "Video" },
                                         color = TextMuted,
                                         fontSize = 11.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    Spacer(Modifier.width(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .background(CardInner, RoundedCornerShape(7.dp))
+                                            .clickable { vm.setFullscreen(true) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.Default.Fullscreen, contentDescription = s.fullscreen, tint = AccentCyan, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(s.fullscreen, color = AccentCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                                 VideoPlayerStage(
                                     player = player,

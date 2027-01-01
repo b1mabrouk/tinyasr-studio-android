@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -71,6 +73,29 @@ fun rememberExoPlayer(mediaUri: Uri?): ExoPlayer {
 }
 
 @Composable
+private fun OverlayPill(
+    label: String,
+    textColor: Color = Color.White,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.58f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 fun VideoPlayerStage(
     player: ExoPlayer,
     cues: List<Cue>,
@@ -80,8 +105,7 @@ fun VideoPlayerStage(
     strings: UiStrings,
     onSubModeChange: (SubDisplayMode) -> Unit,
     onFontChange: (Float) -> Unit,
-    onFullscreenToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    onFullscreenToggle: (Boolean) -> Unit
 ) {
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
@@ -115,7 +139,7 @@ fun VideoPlayerStage(
 
     LaunchedEffect(showControls, isPlaying, isFullscreen) {
         if (isFullscreen && isPlaying && showControls) {
-            delay(2800L)
+            delay(3000L)
             showControls = false
         }
     }
@@ -130,7 +154,8 @@ fun VideoPlayerStage(
 
     val stageContent: @Composable () -> Unit = {
         Box(
-            modifier = modifier
+            modifier = Modifier
+                .fillMaxSize()
                 .background(Color.Black)
                 .clickable(
                     indication = null,
@@ -160,9 +185,9 @@ fun VideoPlayerStage(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            bottom = if (showControls) 84.dp else 20.dp
+                            start = 14.dp,
+                            end = 14.dp,
+                            bottom = if (showControls) 78.dp else 20.dp
                         )
                 ) {
                     val primaryText = when (subDisplayMode) {
@@ -207,15 +232,69 @@ fun VideoPlayerStage(
                 }
             }
 
-            // Custom Controls Overlay
+            // Compact Top Controls Bar (never pushes fullscreen off-screen!)
             if (showControls) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                ) {
+                    Box {
+                        OverlayPill(label = "${speed}×") { speedMenuOpen = true }
+                        DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                            listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text("${s}×") },
+                                    onClick = {
+                                        speed = s
+                                        player.playbackParameters = PlaybackParameters(s)
+                                        speedMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Box {
+                        val lbl = when (subDisplayMode) {
+                            SubDisplayMode.BOTH -> strings.subBoth
+                            SubDisplayMode.TRANSLATED -> strings.subTr
+                            SubDisplayMode.ORIGINAL -> strings.subOrig
+                            SubDisplayMode.OFF -> strings.subOff
+                        }
+                        OverlayPill(label = lbl, textColor = Color(0xFF38BDF8)) { modeMenuOpen = true }
+                        DropdownMenu(expanded = modeMenuOpen, onDismissRequest = { modeMenuOpen = false }) {
+                            listOf(
+                                SubDisplayMode.BOTH to strings.subBoth,
+                                SubDisplayMode.TRANSLATED to strings.subTr,
+                                SubDisplayMode.ORIGINAL to strings.subOrig,
+                                SubDisplayMode.OFF to strings.subOff
+                            ).forEach { (m, l) ->
+                                DropdownMenuItem(
+                                    text = { Text(l) },
+                                    onClick = {
+                                        onSubModeChange(m)
+                                        modeMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    OverlayPill(label = "A-") { onFontChange(-2f) }
+                    OverlayPill(label = "A+") { onFontChange(+2f) }
+                }
+
+                // Clean Bottom Bar: Slider + Play/Pause + Time + Prominent Fullscreen Button
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                             )
                         )
                         .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -240,7 +319,7 @@ fun VideoPlayerStage(
                             onClick = {
                                 if (player.isPlaying) player.pause() else player.play()
                             },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -251,73 +330,20 @@ fun VideoPlayerStage(
                         Text(
                             "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
                             color = Color.White,
-                            fontSize = 11.sp
+                            fontSize = 11.5.sp
                         )
                         Spacer(Modifier.weight(1f))
-
-                        // Speed menu
-                        Box {
-                            TextButton(onClick = { speedMenuOpen = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                                Text("${speed}×", color = Color.White, fontSize = 11.sp)
-                            }
-                            DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
-                                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
-                                    DropdownMenuItem(
-                                        text = { Text("${s}×") },
-                                        onClick = {
-                                            speed = s
-                                            player.playbackParameters = PlaybackParameters(s)
-                                            speedMenuOpen = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        // Subtitle mode menu
-                        Box {
-                            TextButton(onClick = { modeMenuOpen = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                                val lbl = when (subDisplayMode) {
-                                    SubDisplayMode.BOTH -> strings.subBoth
-                                    SubDisplayMode.TRANSLATED -> strings.subTr
-                                    SubDisplayMode.ORIGINAL -> strings.subOrig
-                                    SubDisplayMode.OFF -> strings.subOff
-                                }
-                                Text(lbl, color = Color(0xFF38BDF8), fontSize = 11.sp)
-                            }
-                            DropdownMenu(expanded = modeMenuOpen, onDismissRequest = { modeMenuOpen = false }) {
-                                listOf(
-                                    SubDisplayMode.BOTH to strings.subBoth,
-                                    SubDisplayMode.TRANSLATED to strings.subTr,
-                                    SubDisplayMode.ORIGINAL to strings.subOrig,
-                                    SubDisplayMode.OFF to strings.subOff
-                                ).forEach { (m, l) ->
-                                    DropdownMenuItem(
-                                        text = { Text(l) },
-                                        onClick = {
-                                            onSubModeChange(m)
-                                            modeMenuOpen = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        TextButton(onClick = { onFontChange(-2f) }, contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 28.dp)) {
-                            Text("A-", color = Color.White, fontSize = 11.sp)
-                        }
-                        TextButton(onClick = { onFontChange(+2f) }, contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.defaultMinSize(minWidth = 28.dp)) {
-                            Text("A+", color = Color.White, fontSize = 11.sp)
-                        }
-
                         IconButton(
                             onClick = { onFullscreenToggle(!isFullscreen) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier
+                                .size(38.dp)
+                                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                         ) {
                             Icon(
                                 if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                contentDescription = "Fullscreen",
-                                tint = Color.White
+                                contentDescription = strings.fullscreen,
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -331,11 +357,11 @@ fun VideoPlayerStage(
         DisposableEffect(Unit) {
             val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
+            val actController = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+            actController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            actController?.hide(WindowInsetsCompat.Type.systemBars())
             onDispose {
-                controller?.show(WindowInsetsCompat.Type.systemBars())
+                actController?.show(WindowInsetsCompat.Type.systemBars())
                 activity?.requestedOrientation = prevOrientation
             }
         }
@@ -343,6 +369,16 @@ fun VideoPlayerStage(
             onDismissRequest = { onFullscreenToggle(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            val dialogView = LocalView.current
+            DisposableEffect(dialogView) {
+                val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
+                val dlgController = dlgWindow?.let { WindowCompat.getInsetsController(it, dialogView) }
+                dlgController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                dlgController?.hide(WindowInsetsCompat.Type.systemBars())
+                onDispose {
+                    dlgController?.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 stageContent()
             }
@@ -351,7 +387,7 @@ fun VideoPlayerStage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
+                .height(225.dp)
                 .clip(RoundedCornerShape(12.dp))
         ) {
             stageContent()
