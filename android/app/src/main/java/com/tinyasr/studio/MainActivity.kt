@@ -139,7 +139,7 @@ fun TinyAsrScreen(vm: MainViewModel) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text("TinyASR Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextMain)
                                 Spacer(Modifier.width(6.dp))
-                                Text("v0.2.1", fontSize = 11.sp, color = AccentCyan)
+                                Text("v0.2.2", fontSize = 11.sp, color = AccentCyan)
                             }
                             Text(s.subtitle, fontSize = 11.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

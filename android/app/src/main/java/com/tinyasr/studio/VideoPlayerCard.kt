@@ -3,6 +3,7 @@ package com.tinyasr.studio
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
@@ -73,17 +74,18 @@ fun rememberExoPlayer(mediaUri: Uri?): ExoPlayer {
 }
 
 @Composable
-private fun OverlayPill(
+private fun CompactPill(
     label: String,
+    bgColor: Color = Color(0xFF1B2740),
     textColor: Color = Color.White,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color.Black.copy(alpha = 0.58f))
+            .background(bgColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
         Text(
             text = label,
@@ -110,7 +112,7 @@ fun VideoPlayerStage(
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
-    var showControls by remember { mutableStateOf(true) }
+    var showFsControls by remember { mutableStateOf(true) }
     var speed by remember { mutableFloatStateOf(1f) }
     var speedMenuOpen by remember { mutableStateOf(false) }
     var modeMenuOpen by remember { mutableStateOf(false) }
@@ -137,10 +139,10 @@ fun VideoPlayerStage(
         }
     }
 
-    LaunchedEffect(showControls, isPlaying, isFullscreen) {
-        if (isFullscreen && isPlaying && showControls) {
+    LaunchedEffect(showFsControls, isPlaying, isFullscreen) {
+        if (isFullscreen && isPlaying && showFsControls) {
             delay(3000L)
-            showControls = false
+            showFsControls = false
         }
     }
 
@@ -152,201 +154,98 @@ fun VideoPlayerStage(
     val outlineShadow = Shadow(color = Color.Black, offset = Offset(0f, 2f), blurRadius = 8f)
     val fontScale = if (isFullscreen) 1.32f else 1f
 
-    val stageContent: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() }
-                ) { showControls = !showControls }
-        ) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        this.player = player
-                    }
-                },
-                update = { it.player = player },
-                modifier = Modifier.fillMaxSize()
-            )
+    val subModeLabel = when (subDisplayMode) {
+        SubDisplayMode.BOTH -> strings.subBoth
+        SubDisplayMode.TRANSLATED -> strings.subTr
+        SubDisplayMode.ORIGINAL -> strings.subOrig
+        SubDisplayMode.OFF -> strings.subOff
+    }
 
-            // Broadcast-styled Live Subtitle Overlay (stays visible even in fullscreen!)
-            if (subDisplayMode != SubDisplayMode.OFF && activeCue != null) {
-                val tr = activeCue.translation?.trim().orEmpty()
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            start = 14.dp,
-                            end = 14.dp,
-                            bottom = if (showControls) 78.dp else 20.dp
-                        )
-                ) {
-                    val primaryText = when (subDisplayMode) {
-                        SubDisplayMode.TRANSLATED -> tr.ifEmpty { activeCue.text }
-                        SubDisplayMode.ORIGINAL -> activeCue.text
-                        SubDisplayMode.BOTH -> tr.ifEmpty { activeCue.text }
-                        SubDisplayMode.OFF -> ""
-                    }
-                    if (primaryText.isNotEmpty()) {
-                        Text(
-                            text = primaryText,
-                            style = TextStyle(
-                                color = Color.White,
-                                fontSize = (subFontSp * fontScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                textDirection = TextDirection.Content,
-                                shadow = outlineShadow
-                            ),
-                            modifier = Modifier
-                                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-                    if (subDisplayMode == SubDisplayMode.BOTH && tr.isNotEmpty()) {
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = activeCue.text,
-                            style = TextStyle(
-                                color = Color(0xFFFDE68A),
-                                fontSize = (subFontSp * fontScale * 0.78f).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                textDirection = TextDirection.Content,
-                                shadow = outlineShadow
-                            ),
-                            modifier = Modifier
-                                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+    val subtitleOverlay: @Composable (Modifier) -> Unit = { overlayMod ->
+        if (subDisplayMode != SubDisplayMode.OFF && activeCue != null) {
+            val tr = activeCue.translation?.trim().orEmpty()
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = overlayMod.padding(horizontal = 12.dp)
+            ) {
+                val primaryText = when (subDisplayMode) {
+                    SubDisplayMode.TRANSLATED -> tr.ifEmpty { activeCue.text }
+                    SubDisplayMode.ORIGINAL -> activeCue.text
+                    SubDisplayMode.BOTH -> tr.ifEmpty { activeCue.text }
+                    SubDisplayMode.OFF -> ""
+                }
+                if (primaryText.isNotEmpty()) {
+                    Text(
+                        text = primaryText,
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = (subFontSp * fontScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            textDirection = TextDirection.Content,
+                            shadow = outlineShadow
+                        ),
+                        modifier = Modifier
+                            .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+                if (subDisplayMode == SubDisplayMode.BOTH && tr.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = activeCue.text,
+                        style = TextStyle(
+                            color = Color(0xFFFDE68A),
+                            fontSize = (subFontSp * fontScale * 0.78f).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            textDirection = TextDirection.Content,
+                            shadow = outlineShadow
+                        ),
+                        modifier = Modifier
+                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
                 }
             }
+        }
+    }
 
-            // Compact Top Controls Bar (never pushes fullscreen off-screen!)
-            if (showControls) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                ) {
-                    Box {
-                        OverlayPill(label = "${speed}×") { speedMenuOpen = true }
-                        DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
-                            listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
-                                DropdownMenuItem(
-                                    text = { Text("${s}×") },
-                                    onClick = {
-                                        speed = s
-                                        player.playbackParameters = PlaybackParameters(s)
-                                        speedMenuOpen = false
-                                    }
-                                )
-                            }
+    val speedPill: @Composable (Color) -> Unit = { bg ->
+        Box {
+            CompactPill(label = "${speed}×", bgColor = bg) { speedMenuOpen = true }
+            DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
+                    DropdownMenuItem(
+                        text = { Text("${s}×") },
+                        onClick = {
+                            speed = s
+                            player.playbackParameters = PlaybackParameters(s)
+                            speedMenuOpen = false
                         }
-                    }
-
-                    Box {
-                        val lbl = when (subDisplayMode) {
-                            SubDisplayMode.BOTH -> strings.subBoth
-                            SubDisplayMode.TRANSLATED -> strings.subTr
-                            SubDisplayMode.ORIGINAL -> strings.subOrig
-                            SubDisplayMode.OFF -> strings.subOff
-                        }
-                        OverlayPill(label = lbl, textColor = Color(0xFF38BDF8)) { modeMenuOpen = true }
-                        DropdownMenu(expanded = modeMenuOpen, onDismissRequest = { modeMenuOpen = false }) {
-                            listOf(
-                                SubDisplayMode.BOTH to strings.subBoth,
-                                SubDisplayMode.TRANSLATED to strings.subTr,
-                                SubDisplayMode.ORIGINAL to strings.subOrig,
-                                SubDisplayMode.OFF to strings.subOff
-                            ).forEach { (m, l) ->
-                                DropdownMenuItem(
-                                    text = { Text(l) },
-                                    onClick = {
-                                        onSubModeChange(m)
-                                        modeMenuOpen = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    OverlayPill(label = "A-") { onFontChange(-2f) }
-                    OverlayPill(label = "A+") { onFontChange(+2f) }
-                }
-
-                // Clean Bottom Bar: Slider + Play/Pause + Time + Prominent Fullscreen Button
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
-                            )
-                        )
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Slider(
-                        value = if (durMs > 0) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f,
-                        onValueChange = { frac ->
-                            if (durMs > 0) player.seekTo((frac * durMs).toLong())
-                        },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFF38BDF8),
-                            activeTrackColor = Color(0xFF38BDF8),
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                        ),
-                        modifier = Modifier.height(22.dp)
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        IconButton(
-                            onClick = {
-                                if (player.isPlaying) player.pause() else player.play()
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = "Play/Pause",
-                                tint = Color.White
-                            )
+                }
+            }
+        }
+    }
+
+    val subModePill: @Composable (Color) -> Unit = { bg ->
+        Box {
+            CompactPill(label = subModeLabel, bgColor = bg, textColor = Color(0xFF38BDF8)) { modeMenuOpen = true }
+            DropdownMenu(expanded = modeMenuOpen, onDismissRequest = { modeMenuOpen = false }) {
+                listOf(
+                    SubDisplayMode.BOTH to strings.subBoth,
+                    SubDisplayMode.TRANSLATED to strings.subTr,
+                    SubDisplayMode.ORIGINAL to strings.subOrig,
+                    SubDisplayMode.OFF to strings.subOff
+                ).forEach { (m, l) ->
+                    DropdownMenuItem(
+                        text = { Text(l) },
+                        onClick = {
+                            onSubModeChange(m)
+                            modeMenuOpen = false
                         }
-                        Text(
-                            "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
-                            color = Color.White,
-                            fontSize = 11.5.sp
-                        )
-                        Spacer(Modifier.weight(1f))
-                        IconButton(
-                            onClick = { onFullscreenToggle(!isFullscreen) },
-                            modifier = Modifier
-                                .size(38.dp)
-                                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                        ) {
-                            Icon(
-                                if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                contentDescription = strings.fullscreen,
-                                tint = Color(0xFF38BDF8),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -379,18 +278,226 @@ fun VideoPlayerStage(
                     dlgController?.show(WindowInsetsCompat.Type.systemBars())
                 }
             }
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                stageContent()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { showFsControls = !showFsControls }
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        (LayoutInflater.from(ctx).inflate(R.layout.player_texture_view, null) as PlayerView).apply {
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            this.player = player
+                        }
+                    },
+                    update = { it.player = player },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                subtitleOverlay(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = if (showFsControls) 82.dp else 20.dp)
+                )
+
+                if (showFsControls) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                    ) {
+                        val pillBg = Color.Black.copy(alpha = 0.6f)
+                        speedPill(pillBg)
+                        subModePill(pillBg)
+                        CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
+                        CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                )
+                            )
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Slider(
+                            value = if (durMs > 0) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { frac ->
+                                if (durMs > 0) player.seekTo((frac * durMs).toLong())
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color(0xFF38BDF8),
+                                activeTrackColor = Color(0xFF38BDF8),
+                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                            ),
+                            modifier = Modifier.height(22.dp)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            IconButton(
+                                onClick = { if (player.isPlaying) player.pause() else player.play() },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = "Play/Pause",
+                                    tint = Color.White
+                                )
+                            }
+                            Text(
+                                "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
+                                color = Color.White,
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                onClick = { onFullscreenToggle(false) },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            ) {
+                                Icon(
+                                    Icons.Default.FullscreenExit,
+                                    contentDescription = strings.fullscreen,
+                                    tint = Color(0xFF38BDF8),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     } else {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(225.dp)
-                .clip(RoundedCornerShape(12.dp))
+        // Portrait Mode: video uses TextureView, controls live CLEANLY BELOW the video
+        // so the Fullscreen button is ALWAYS 100% visible without rotating the phone!
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            stageContent()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { if (player.isPlaying) player.pause() else player.play() }
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        (LayoutInflater.from(ctx).inflate(R.layout.player_texture_view, null) as PlayerView).apply {
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            this.player = player
+                        }
+                    },
+                    update = { it.player = player },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                subtitleOverlay(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
+                )
+            }
+
+            Slider(
+                value = if (durMs > 0) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                onValueChange = { frac ->
+                    if (durMs > 0) player.seekTo((frac * durMs).toLong())
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color(0xFF38BDF8),
+                    activeTrackColor = Color(0xFF38BDF8),
+                    inactiveTrackColor = Color(0xFF2A3952)
+                ),
+                modifier = Modifier.fillMaxWidth().height(20.dp)
+            )
+
+            // Row 1: Play/Pause + Time + Prominent Fullscreen Button (ALWAYS visible in portrait!)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                IconButton(
+                    onClick = { if (player.isPlaying) player.pause() else player.play() },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Color(0xFF1B2740), RoundedCornerShape(8.dp))
+                ) {
+                    Icon(
+                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "Play/Pause",
+                        tint = Color.White
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${fmtTimeShort(posMs)} / ${fmtTimeShort(durMs)}",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.5.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF38BDF8).copy(alpha = 0.2f))
+                        .clickable { onFullscreenToggle(true) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Fullscreen,
+                        contentDescription = strings.fullscreen,
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        strings.fullscreen,
+                        color = Color(0xFF38BDF8),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Row 2: Compact pills for Speed, Subtitle Mode, and Font Size
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val pillBg = Color(0xFF1B2740)
+                speedPill(pillBg)
+                subModePill(pillBg)
+                Spacer(Modifier.weight(1f))
+                CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
+                CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }
+            }
         }
     }
 }

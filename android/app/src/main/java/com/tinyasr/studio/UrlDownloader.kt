@@ -38,7 +38,7 @@ object UrlDownloader {
         context: Context,
         url: String,
         keepVideo: Boolean,
-        useAndroidClient: Boolean,
+        useFallbackClient: Boolean,
         onProgress: (Float, String) -> Unit
     ): Pair<File, String> {
         val mediaDir = File(context.cacheDir, "media").apply {
@@ -46,11 +46,16 @@ object UrlDownloader {
             listFiles()?.filter { it.name.startsWith("downloaded.") }?.forEach { it.delete() }
         }
 
+        val qjsFile = File(context.applicationInfo.nativeLibraryDir, "libqjs.so")
         val request = YoutubeDLRequest(url.trim()).apply {
             addOption("--no-playlist")
             addOption("--no-warnings")
-            if (useAndroidClient) {
-                addOption("--extractor-args", "youtube:player_client=android_vr,android,web")
+            if (qjsFile.exists()) {
+                addOption("--js-runtimes", "quickjs:${qjsFile.absolutePath}")
+                addOption("--remote-components", "ejs:github")
+            }
+            if (useFallbackClient) {
+                addOption("--extractor-args", "youtube:player_client=android_vr,tv,web")
             }
             if (keepVideo) {
                 addOption("-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[ext=mp4]/b")
@@ -107,14 +112,14 @@ object UrlDownloader {
         }
 
         return try {
-            runOnce(context, url, keepVideo, useAndroidClient = false, onProgress = onProgress)
+            runOnce(context, url, keepVideo, useFallbackClient = false, onProgress = onProgress)
         } catch (first: Throwable) {
-            Log.e(TAG, "First yt-dlp attempt failed; forcing update & retry", first)
+            Log.e(TAG, "First yt-dlp attempt failed; forcing direct update & retry", first)
             TinyAsrApp.ensureYoutubeDlUpdated(context, force = true) { msg ->
                 onProgress(6f, msg)
             }
             try {
-                runOnce(context, url, keepVideo, useAndroidClient = true, onProgress = onProgress)
+                runOnce(context, url, keepVideo, useFallbackClient = true, onProgress = onProgress)
             } catch (second: Throwable) {
                 Log.e(TAG, "Retry yt-dlp attempt failed", second)
                 val cleanMsg = cleanYtDlpError(second.message ?: first.message)
