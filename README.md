@@ -1,7 +1,7 @@
 # TinyASR Studio Mobile (Android)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(arm64--v8a%20%7C%20x86__64)-22c55e.svg)](#installation)
+[![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(arm64--v8a%20%7C%20armeabi--v7a%20%7C%20x86__64)-22c55e.svg)](#installation)
 [![Rust](https://img.shields.io/badge/Core-Rust%20%2B%20JNI-orange.svg)](rust/)
 [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Media3-38bdf8.svg)](android/)
 
@@ -13,7 +13,7 @@ Native Android companion to [**TinyASR Studio**](https://github.com/b1mabrouk/ti
 
 - **Offline Speech-to-Text (`tinyasr` + Rust JNI)** — 75 languages + `tinylid` auto-detection (~30–38 MB INT4 models cached on device), Beam 4/1, thread control, hotwords, and Smart Subtitle Merge.
 - **Native Audio Decoding** — Uses Android `MediaExtractor` + `MediaCodec` to decode MP4, MKV, WEBM, M4A, MP3, WAV, AAC, OGG, OPUS, and FLAC directly from storage.
-- **Video URL Downloads (`youtubedl-android`)** — Paste or share any YouTube/video link directly to the app (optional 720p MP4 download for in-app playback).
+- **Video URL Downloads (`youtubedl-android`)** — Paste or share any YouTube/video link directly to the app (auto-updates `yt-dlp` on startup and retry, optional 720p MP4 download for in-app playback).
 - **3 Translation Engines**:
   1. **Google Translate Direct (Free, Zero API Key)** — Sentence-grouped direct pairs (e.g. `tr → ar` without English pivot).
   2. **AI / LLM (Context-Aware)** — Presets for **Google Gemini**, **OpenAI**, **DeepSeek**, **Groq**, **Ollama (Local)**, **LM Studio (Local)**, and **Custom** with Context & Glossary support.
@@ -28,10 +28,11 @@ Native Android companion to [**TinyASR Studio**](https://github.com/b1mabrouk/ti
 ## Installation
 
 Download from [**Releases**](https://github.com/b1mabrouk/tinyasr-studio-android/releases):
-- **Phones / Tablets (ARM64)**: `TinyASR-Studio-Android-arm64-v8a.apk`
-- **WSA-Next / Emulators (x86_64)**: `TinyASR-Studio-Android-x86_64.apk`
+- **Phones / Tablets (64-bit ARM)**: `TinyASR-Studio-Android-arm64-v8a.apk`
+- **Phones / Tablets (32-bit ARM)**: `TinyASR-Studio-Android-armeabi-v7a.apk`
+- **WSA-Next / Emulators (`x86_64`)**: `TinyASR-Studio-Android-x86_64.apk`
 
-Minimum Android version: **Android 8.0 (API 26)**.
+Minimum Android version: **Android 7.0 (API 24)** (properly V1+V2 release-signed).
 
 ---
 
