@@ -1,0 +1,13 @@
+rust/target/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+android/local.properties
+dist/
+*.apk
+*.aab
+*.keystore
+*.jks
+.DS_Store
+Thumbs.db
