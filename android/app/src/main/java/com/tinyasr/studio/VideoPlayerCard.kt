@@ -3,6 +3,7 @@ package com.tinyasr.studio
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -37,9 +38,14 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
@@ -56,7 +62,9 @@ fun fmtTimeShort(ms: Long): String {
 fun rememberExoPlayer(mediaUri: Uri?): ExoPlayer {
     val context = LocalContext.current
     val player = remember {
-        ExoPlayer.Builder(context).build()
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderersFactory).build()
     }
     LaunchedEffect(mediaUri) {
         if (mediaUri != null) {
@@ -98,6 +106,35 @@ private fun CompactPill(
 }
 
 @Composable
+private fun ExoVideoSurface(
+    player: ExoPlayer,
+    useTextureView: Boolean,
+    modifier: Modifier = Modifier
+) {
+    key(useTextureView) {
+        AndroidView(
+            factory = { ctx ->
+                val layoutId = if (useTextureView) R.layout.player_texture_view else R.layout.player_surface_view
+                (LayoutInflater.from(ctx).inflate(layoutId, null) as PlayerView).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    this.player = player
+                }
+            },
+            update = { view ->
+                if (view.player !== player) view.player = player
+            },
+            onRelease = { view ->
+                if (view.player === player) view.player = null
+            },
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
 fun VideoPlayerStage(
     player: ExoPlayer,
     cues: List<Cue>,
@@ -116,6 +153,8 @@ fun VideoPlayerStage(
     var speed by remember { mutableFloatStateOf(1f) }
     var speedMenuOpen by remember { mutableStateOf(false) }
     var modeMenuOpen by remember { mutableStateOf(false) }
+    var useTextureView by remember { mutableStateOf(false) }
+    var videoWarning by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -124,6 +163,41 @@ fun VideoPlayerStage(
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 durMs = player.duration.coerceAtLeast(0L)
+            }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                Log.i("TinyAsrPlayer", "onVideoSizeChanged: ${videoSize.width}x${videoSize.height}")
+                if (videoSize.width > 0) {
+                    videoWarning = null
+                }
+            }
+            override fun onRenderedFirstFrame() {
+                Log.i("TinyAsrPlayer", "onRenderedFirstFrame (useTextureView=$useTextureView)")
+                videoWarning = null
+            }
+            override fun onTracksChanged(tracks: Tracks) {
+                var hasVideoGroup = false
+                var hasSelectedVideo = false
+                for (group in tracks.groups) {
+                    if (group.type == C.TRACK_TYPE_VIDEO) {
+                        hasVideoGroup = true
+                        val mime = if (group.length > 0) group.getTrackFormat(0).sampleMimeType else "unknown"
+                        val supported = group.isSupported
+                        val selected = group.isSelected
+                        Log.i("TinyAsrPlayer", "video track: mime=$mime supported=$supported selected=$selected")
+                        if (selected || supported) {
+                            hasSelectedVideo = true
+                        }
+                    }
+                }
+                if (hasVideoGroup && !hasSelectedVideo) {
+                    videoWarning = strings.codecUnsupported
+                } else if (hasSelectedVideo) {
+                    videoWarning = null
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                Log.e("TinyAsrPlayer", "onPlayerError: ${error.errorCodeName}", error)
+                videoWarning = error.localizedMessage ?: error.errorCodeName
             }
         }
         player.addListener(listener)
@@ -288,19 +362,26 @@ fun VideoPlayerStage(
                         interactionSource = remember { MutableInteractionSource() }
                     ) { showFsControls = !showFsControls }
             ) {
-                AndroidView(
-                    factory = { ctx ->
-                        (LayoutInflater.from(ctx).inflate(R.layout.player_texture_view, null) as PlayerView).apply {
-                            layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            this.player = player
-                        }
-                    },
-                    update = { it.player = player },
+                ExoVideoSurface(
+                    player = player,
+                    useTextureView = useTextureView,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                videoWarning?.let { warnText ->
+                    Text(
+                        text = warnText,
+                        color = Color(0xFFFDE68A),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 16.dp)
+                            .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
 
                 subtitleOverlay(
                     Modifier
@@ -319,6 +400,9 @@ fun VideoPlayerStage(
                         val pillBg = Color.Black.copy(alpha = 0.6f)
                         speedPill(pillBg)
                         subModePill(pillBg)
+                        CompactPill(label = if (useTextureView) "TV" else "SV", bgColor = pillBg) {
+                            useTextureView = !useTextureView
+                        }
                         CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
                         CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }
                     }
@@ -385,8 +469,8 @@ fun VideoPlayerStage(
             }
         }
     } else {
-        // Portrait Mode: video uses TextureView, controls live CLEANLY BELOW the video
-        // so the Fullscreen button is ALWAYS 100% visible without rotating the phone!
+        // Portrait Mode: defaults to SurfaceView (best compatibility on WSA-Next & older Android)
+        // with optional SV/TV toggle. Controls live CLEANLY BELOW the video so Fullscreen is always visible!
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -395,26 +479,33 @@ fun VideoPlayerStage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(210.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .let { if (useTextureView) it.clip(RoundedCornerShape(10.dp)) else it }
                     .background(Color.Black)
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() }
                     ) { if (player.isPlaying) player.pause() else player.play() }
             ) {
-                AndroidView(
-                    factory = { ctx ->
-                        (LayoutInflater.from(ctx).inflate(R.layout.player_texture_view, null) as PlayerView).apply {
-                            layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            this.player = player
-                        }
-                    },
-                    update = { it.player = player },
+                ExoVideoSurface(
+                    player = player,
+                    useTextureView = useTextureView,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                videoWarning?.let { warnText ->
+                    Text(
+                        text = warnText,
+                        color = Color(0xFFFDE68A),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 14.dp)
+                            .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
 
                 subtitleOverlay(
                     Modifier
@@ -485,7 +576,7 @@ fun VideoPlayerStage(
                 }
             }
 
-            // Row 2: Compact pills for Speed, Subtitle Mode, and Font Size
+            // Row 2: Compact pills for Speed, Subtitle Mode, Surface/Texture toggle, and Font Size
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -494,6 +585,9 @@ fun VideoPlayerStage(
                 val pillBg = Color(0xFF1B2740)
                 speedPill(pillBg)
                 subModePill(pillBg)
+                CompactPill(label = if (useTextureView) "TV" else "SV", bgColor = pillBg) {
+                    useTextureView = !useTextureView
+                }
                 Spacer(Modifier.weight(1f))
                 CompactPill(label = "A-", bgColor = pillBg) { onFontChange(-2f) }
                 CompactPill(label = "A+", bgColor = pillBg) { onFontChange(+2f) }

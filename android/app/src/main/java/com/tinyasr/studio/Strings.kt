@@ -57,7 +57,8 @@ data class UiStrings(
     val save: String,
     val ready: String,
     val needUrl: String,
-    val needFile: String
+    val needFile: String,
+    val codecUnsupported: String
 )
 
 fun stringsFor(lang: String): UiStrings = if (lang == "en") {
@@ -118,7 +119,8 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         save = "Save",
         ready = "Ready.",
         needUrl = "Enter a video URL first.",
-        needFile = "Pick a video or audio file first."
+        needFile = "Pick a video or audio file first.",
+        codecUnsupported = "Video codec not supported on this device (H.264/VP9 recommended)"
     )
 } else {
     UiStrings(
@@ -178,6 +180,7 @@ fun stringsFor(lang: String): UiStrings = if (lang == "en") {
         save = "حفظ",
         ready = "جاهز.",
         needUrl = "أدخل رابط الفيديو أولاً.",
-        needFile = "اختر ملف فيديو أو صوت أولاً."
+        needFile = "اختر ملف فيديو أو صوت أولاً.",
+        codecUnsupported = "ترميز الفيديو غير مدعوم على هذا الجهاز (يفضّل H.264)"
     )
 }

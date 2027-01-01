@@ -43,9 +43,10 @@ object UrlDownloader {
     ): Pair<File, String> {
         val mediaDir = File(context.cacheDir, "media").apply {
             mkdirs()
-            listFiles()?.filter { it.name.startsWith("downloaded.") }?.forEach { it.delete() }
+            listFiles()?.filter { it.name.startsWith("downloaded") }?.forEach { it.delete() }
         }
 
+        val stem = "downloaded_${System.currentTimeMillis()}"
         val qjsFile = File(context.applicationInfo.nativeLibraryDir, "libqjs.so")
         val request = YoutubeDLRequest(url.trim()).apply {
             addOption("--no-playlist")
@@ -58,12 +59,12 @@ object UrlDownloader {
                 addOption("--extractor-args", "youtube:player_client=android_vr,tv,web")
             }
             if (keepVideo) {
-                addOption("-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[ext=mp4]/b")
+                addOption("-f", "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720][vcodec^=vp9]+ba/bv*[height<=720][ext=mp4][vcodec!^=av01]+ba[ext=m4a]/bv*[height<=720]+ba/b[ext=mp4]/b")
                 addOption("--merge-output-format", "mp4")
             } else {
                 addOption("-f", "bestaudio/best")
             }
-            addOption("-o", File(mediaDir, "downloaded.%(ext)s").absolutePath)
+            addOption("-o", File(mediaDir, "$stem.%(ext)s").absolutePath)
             addOption("--print", "before_dl:TITLE:%(title)s")
         }
 
@@ -87,7 +88,7 @@ object UrlDownloader {
                 }
             }
             val downloaded = mediaDir.listFiles()
-                ?.firstOrNull { it.isFile && it.name.startsWith("downloaded.") && !it.name.endsWith(".part") }
+                ?.firstOrNull { it.isFile && it.name.startsWith("$stem.") && !it.name.endsWith(".part") }
                 ?: error("Downloaded media file not found.")
             downloaded to title
         } finally {
