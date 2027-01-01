@@ -1,0 +1,26 @@
+[package]
+name = "tinyasr-android"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[lib]
+name = "tinyasr_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tinyasr = { path = "../vendor/tinyasr" }
+# CRITICAL: disable default `gemmology` feature on Android (its build.rs hardcodes
+# -march=armv8.4-a+i8mm on aarch64, causing SIGILL on older ARM64 phones).
+fxtranslate = { version = "0.5.1", default-features = false, features = ["lean-embed", "mmap", "net", "portable"] }
+jni = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flate2 = "1"
+ureq = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
