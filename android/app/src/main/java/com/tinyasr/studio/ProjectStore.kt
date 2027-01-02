@@ -123,7 +123,9 @@ object ProjectStore {
     fun summarize(p: ProjectData): ProjectSummary {
         val hasTr = p.cues.any { !it.translation.isNullOrBlank() }
         val hasMedia = !p.mediaPath.isNullOrBlank() && (
-            p.mediaPath.startsWith("content://") || File(p.mediaPath).isFile
+            p.mediaPath.startsWith("content://") ||
+            (p.mediaPath.startsWith("file://") && (Uri.parse(p.mediaPath).path?.let { File(it).isFile } == true)) ||
+            File(p.mediaPath).isFile
         )
         return ProjectSummary(
             id = p.id,

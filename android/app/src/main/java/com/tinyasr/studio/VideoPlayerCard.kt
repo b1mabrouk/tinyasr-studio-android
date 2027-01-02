@@ -581,19 +581,21 @@ fun VideoPlayerStage(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        IconButton(
-                            onClick = { if (player.isPlaying) player.pause() else player.play() },
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))),
-                                    RoundedCornerShape(10.dp)
+                                    Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1)))
                                 )
+                                .clickable { if (player.isPlaying) player.pause() else player.play() }
                         ) {
                             Icon(
                                 if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = "Play/Pause",
-                                tint = Color(0xFF070913)
+                                tint = Color(0xFF070913),
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         Spacer(Modifier.width(9.dp))

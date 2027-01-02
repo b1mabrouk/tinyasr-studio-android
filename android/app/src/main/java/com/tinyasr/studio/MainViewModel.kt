@@ -96,12 +96,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun normalizeMediaPath(uri: Uri): String =
+        if (uri.scheme == "file") (uri.path ?: uri.toString()) else uri.toString()
+
+    private fun resolveMediaUri(mp: String?): Uri? {
+        val raw = mp?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return when {
+            raw.startsWith("content://") -> Uri.parse(raw)
+            raw.startsWith("file://") -> Uri.parse(raw).path?.let { File(it) }?.takeIf { it.isFile }?.let { Uri.fromFile(it) }
+            else -> File(raw).takeIf { it.isFile }?.let { Uri.fromFile(it) }
+        }
+    }
+
     private fun applyRestoredProject(proj: ProjectData, silent: Boolean) {
         val str = stringsFor(_state.value.prefs.uiLang)
-        val uri = proj.mediaPath?.takeIf { it.isNotBlank() }?.let { mp ->
-            if (mp.startsWith("content://")) Uri.parse(mp)
-            else File(mp).takeIf { it.isFile }?.let { Uri.fromFile(it) }
-        }
+        val uri = resolveMediaUri(proj.mediaPath)
         val hasTr = proj.cues.any { !it.translation.isNullOrBlank() }
         updatePrefs {
             it.copy(
@@ -144,9 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val st = _state.value
         val pid = forceId ?: st.activeProjectId ?: ProjectStore.newProjectId()
-        val mediaStr = mediaPathOverride ?: st.mediaUri?.let { u ->
-            if (u.scheme == "file") u.path else u.toString()
-        }
+        val mediaStr = mediaPathOverride ?: st.mediaUri?.let { normalizeMediaPath(it) }
         val proj = ProjectData(
             id = pid,
             name = nameOverride ?: st.stats?.title ?: st.mediaTitle.ifBlank { st.urlText },
@@ -472,7 +480,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
-            persistActiveProject(nameOverride = name, mediaPathOverride = uri.toString())
+            persistActiveProject(nameOverride = name, mediaPathOverride = normalizeMediaPath(uri))
         }
     }
 
@@ -604,7 +612,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ) { frac ->
                         _state.update { it.copy(progressPct = 5f + frac * 25f) }
                     }
-                    Quad(samples, uri, st.selectedName.ifBlank { "media" }, uri.toString())
+                    Quad(samples, uri, st.selectedName.ifBlank { "media" }, normalizeMediaPath(uri))
                 }
 
                 val callback = object : NativeBridge.ProgressCallback {
