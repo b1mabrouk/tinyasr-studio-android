@@ -88,6 +88,7 @@ data class AppPrefs(
     val translateEngine: String = "google",
     val translateLang: String = "ar",
     val autoTranslate: Boolean = false,
+    val autoUpdate: Boolean = true,
     val aiProvider: String = "gemini",
     val aiBaseUrl: String = "https://generativelanguage.googleapis.com/v1beta/openai",
     val aiModel: String = "gemini-2.5-flash",

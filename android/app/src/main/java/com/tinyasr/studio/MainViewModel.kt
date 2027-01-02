@@ -76,6 +76,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
     private val updateCancelled = AtomicBoolean(false)
+    private var userCancelledUpdate = false
+    private var pendingAutoUpdate = false
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -279,6 +281,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+                if (info != null && _state.value.prefs.autoUpdate && !userCancelledUpdate) {
+                    if (!_state.value.busy) {
+                        _state.update { it.copy(toast = "${str.autoUpdating} (${info.tagName})") }
+                        startAppUpdate(fromAuto = true)
+                    } else {
+                        pendingAutoUpdate = true
+                    }
+                }
             } catch (e: Throwable) {
                 Log.w("TinyAsrVM", "Update check failed", e)
                 _state.update {
@@ -296,11 +306,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelAppUpdate() {
+        userCancelledUpdate = true
+        pendingAutoUpdate = false
         updateCancelled.set(true)
         _state.update { it.copy(updatingApp = false, updateStatusText = "", updateProgressPct = 0f) }
     }
 
-    fun startAppUpdate() {
+    private fun maybeTriggerPendingAutoUpdate() {
+        val st = _state.value
+        if (pendingAutoUpdate && !st.busy && !st.updatingApp && !userCancelledUpdate && st.prefs.autoUpdate && st.availableUpdate != null) {
+            pendingAutoUpdate = false
+            startAppUpdate(fromAuto = true)
+        }
+    }
+
+    fun startAppUpdate(fromAuto: Boolean = false) {
+        if (!fromAuto) userCancelledUpdate = false
         val st = _state.value
         val info = st.availableUpdate ?: return
         if (st.updatingApp) return
@@ -683,6 +704,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     !result.stats.detectedLang.equals(st.prefs.translateLang, ignoreCase = true)
                 ) {
                     startTranslation()
+                } else {
+                    maybeTriggerPendingAutoUpdate()
                 }
             } catch (e: Throwable) {
                 Log.e("TinyAsrVM", "Transcription failed", e)
@@ -694,6 +717,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         toast = e.message
                     )
                 }
+                maybeTriggerPendingAutoUpdate()
             }
         }
     }
@@ -748,6 +772,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 persistActiveProject(cuesOverride = updatedCues, trStatusOverride = trMsg)
+                maybeTriggerPendingAutoUpdate()
             } catch (e: Throwable) {
                 Log.e("TinyAsrVM", "Translation failed", e)
                 _state.update {
@@ -758,6 +783,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         toast = e.message
                     )
                 }
+                maybeTriggerPendingAutoUpdate()
             }
         }
     }

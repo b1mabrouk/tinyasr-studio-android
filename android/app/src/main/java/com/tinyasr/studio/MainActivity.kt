@@ -937,6 +937,14 @@ fun TinyAsrScreen(vm: MainViewModel) {
                             colors = SwitchDefaults.colors(checkedTrackColor = AccentIndigo, checkedThumbColor = TextMain)
                         )
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(s.autoUpdate, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = st.prefs.autoUpdate,
+                            onCheckedChange = { c -> vm.updatePrefs { it.copy(autoUpdate = c) } },
+                            colors = SwitchDefaults.colors(checkedTrackColor = AccentIndigo, checkedThumbColor = TextMain)
+                        )
+                    }
                     HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                     Text(s.subStyleTitle, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = AccentSky)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

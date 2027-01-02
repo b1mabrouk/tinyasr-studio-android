@@ -18,6 +18,7 @@ class PrefsStore(context: Context) {
             translateEngine = sp.getString("translate_engine", "google") ?: "google",
             translateLang = sp.getString("translate_lang", "ar") ?: "ar",
             autoTranslate = sp.getBoolean("auto_translate", false),
+            autoUpdate = sp.getBoolean("auto_update", true),
             aiProvider = sp.getString("ai_provider", "gemini") ?: "gemini",
             aiBaseUrl = sp.getString("ai_base_url", "https://generativelanguage.googleapis.com/v1beta/openai")
                 ?: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -44,6 +45,7 @@ class PrefsStore(context: Context) {
             .putString("translate_engine", p.translateEngine)
             .putString("translate_lang", p.translateLang)
             .putBoolean("auto_translate", p.autoTranslate)
+            .putBoolean("auto_update", p.autoUpdate)
             .putString("ai_provider", p.aiProvider)
             .putString("ai_base_url", p.aiBaseUrl)
             .putString("ai_model", p.aiModel)
